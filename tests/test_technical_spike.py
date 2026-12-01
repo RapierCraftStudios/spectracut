@@ -57,3 +57,8 @@ def test_editor_stage_has_tools_and_recipe(stage: str) -> None:
     editor = TEXT.split("## Agent-native editor", 1)[1].split("\n## ", 1)[0]
     rows = [ln for ln in editor.splitlines() if ln.startswith(f"| **{stage}**")]
     assert rows and "`" in rows[0]
+
+
+def test_history_decision_recorded() -> None:
+    assert "git log --follow -c" in TEXT
+    assert "supersedes the plain `git log --follow` check" in TEXT
