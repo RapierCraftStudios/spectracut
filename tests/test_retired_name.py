@@ -71,3 +71,18 @@ def test_migration_note_is_where_the_old_secrets_path_is_named() -> None:
     note = (ROOT / NOTE).read_text()
     assert "~/.config/reelwright/secrets.env" in note
     assert "~/.config/spectracut/secrets.env" in note
+
+
+def test_lint_and_vitest_no_longer_skip_the_import_tree() -> None:
+    for config in ("eslint.config.mjs", "vitest.config.mjs"):
+        assert '"imports/**"' not in (ROOT / config).read_text(), config
+
+
+def test_web_vitest_skips_the_playwright_journeys() -> None:
+    assert '"e2e/**"' in (ROOT / "apps/web/vite.config.ts").read_text()
+    assert sorted(p.name for p in (ROOT / "apps/web/e2e").glob("*.spec.ts")) == [
+        "approvals.spec.ts",
+        "prompter.spec.ts",
+        "script-editor.spec.ts",
+        "smoke.spec.ts",
+    ]
