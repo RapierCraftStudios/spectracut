@@ -178,13 +178,15 @@ spectracut/
     audio/                       # AudioRecipe, Ardour session writer, SuperCollider cues, music editing, mix, audio critic, captions
     formats/                     # tutorial, explainer, ad, trailer assemblers + edit-rule linter
     qa/                          # automated QA checks + report
-    distribution/                # export presets, UTMs, metrics ingest, variant ranking
+    distribution/                # export presets, UTMs, metrics ingest, variant ranking, publish queue + YouTube adapter
+    ingest/                      # footage watcher manifests, Asset records, disk-budgeted proxies, transcripts
+    prompter/                    # voice-following teleprompter: streaming ASR aligned to the locked script
     providers/                   # pluggable providers (+ mocks): tts, sfx, image, vision, storage
     api/                         # FastAPI app (local + cloud)
     cloud/                       # tenancy, billing (Stripe), workers, quotas
     render/                      # render graph and placement, GPU worker queue, picker, worker agent
     captions/                    # caption cues and styles, SRT/VTT/ASS export
-    db/                          # SQLModel tables for projects, assets, transcripts, render jobs
+    db/                          # SQLModel tables, Alembic migrations (db/migrations), session; legacy.py holds pre-merge names
     script/                      # script markdown format and parser
   host/                          # spectracut-host (render host agent) + bpy runtime (runs inside Blender only)
     spectracut_host/
@@ -297,6 +299,8 @@ Tenancy: a Workspace holds many Projects; local mode has one workspace. Retentio
 | Clip | Clip |
 | Publication, Metric, BeatInsight, Comment | Publication, Metric, BeatInsight, Comment, now scoped by Project |
 | Sponsor and Affiliate | records on the Project |
+
+Reelwright M1 databases keep working: the migration chain under `db/migrations` keeps its revision ids, and the old `REELWRIGHT_*` settings and database path are still read, through `db/legacy.py` only (`SPECTRACUT_*` wins).
 
 Steps: create one Project per existing channel, set `project_id` on every Video, Source, Publication, Comment and Metric, then drop the single-tenant assumptions. The migration is reversible until the old tables are dropped in a later release.
 

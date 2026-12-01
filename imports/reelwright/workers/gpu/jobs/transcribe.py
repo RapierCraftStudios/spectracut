@@ -21,7 +21,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from reelwright.ingest.transcript import words_from_segments
+from spectracut.ingest.transcript import words_from_segments
 
 DEFAULT_MODEL = "large-v3"
 CPU_COMPUTE_TYPE = "int8"
