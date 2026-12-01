@@ -7,9 +7,8 @@ from typing import Any
 
 import pytest
 from pydantic import JsonValue
-from spectracut.providers.mock_text import MockTextProvider, instance_of
-
 from spectracut.db.models import ProjectFormat
+from spectracut.providers.mock_text import MockTextProvider, instance_of
 from spectracut.providers.service_mocks import MockLLM
 from spectracut.script import parse, writer
 from spectracut.script.writer import DraftScript, WriterError, write_script

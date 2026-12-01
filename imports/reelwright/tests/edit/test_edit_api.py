@@ -8,9 +8,9 @@ import json
 from typing import Any
 
 from fastapi.testclient import TestClient
+from spectracut.db.models import Asset, Transcript, TranscriptWord
 from sqlmodel import Session
 
-from spectracut.db.models import Asset, Transcript, TranscriptWord
 from reelwright.db.session import get_engine
 
 otio: Any = importlib.import_module("opentimelineio")

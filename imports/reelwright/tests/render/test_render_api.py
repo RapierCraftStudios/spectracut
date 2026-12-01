@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from spectracut.edit import Clip, Edit, FrameRate, Track
-
 from spectracut.edit.build import edit_to_otio_json
 
 EDIT = Edit(

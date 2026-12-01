@@ -13,12 +13,12 @@ import json
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from sqlmodel import Session, select
-
 from spectracut.db.models import Asset, Transcript, TranscriptRead, TranscriptUpload, TranscriptWord
-from reelwright.ingest import proxy
 from spectracut.render import queue
 from spectracut.render.queue import JobKind
+from sqlmodel import Session, select
+
+from reelwright.ingest import proxy
 
 # large-v3 in float16 plus alignment fits both cards (12 GB 4070 Ti, 8 GB 3070 Laptop).
 TRANSCRIBE_MIN_VRAM_MB = 6144

@@ -14,8 +14,6 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
-from sqlmodel import Session, col, select
-
 from spectracut.captions import cues, edit_words, style_for, to_srt
 from spectracut.db.models import (
     AffiliateLink,
@@ -26,10 +24,12 @@ from spectracut.db.models import (
     Transcript,
     TranscriptWord,
 )
+from spectracut.render.split import parse_otio
+from sqlmodel import Session, col, select
+
 from reelwright.ingest.transcript import transcript_to_read
 from reelwright.publish import queue
 from reelwright.publish.chapters import chapters, format_chapters
-from spectracut.render.split import parse_otio
 
 PLATFORM = "youtube"
 AFFILIATE_DISCLOSURE = "Affiliate links: I may earn a commission."

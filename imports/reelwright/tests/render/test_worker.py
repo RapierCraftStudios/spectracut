@@ -7,10 +7,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
-
 from spectracut.db.models import RenderJob
-from reelwright.db.session import get_engine
 from spectracut.providers.service_mocks import LocalCpuWorker
 from spectracut.render import queue
 from spectracut.render.queue import JobKind
@@ -26,6 +23,9 @@ from spectracut.render.worker import (
     popen_kwargs,
     run_limited,
 )
+from sqlmodel import Session
+
+from reelwright.db.session import get_engine
 
 PAYLOAD = {"input": "in.mov", "output": "out.mp4"}
 

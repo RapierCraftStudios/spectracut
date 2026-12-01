@@ -4,13 +4,13 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
-
 from spectracut.db.models import AssetKind
-from reelwright.db.session import get_engine
-from reelwright.ingest.manifest import classify_kind
 from spectracut.render import queue
 from spectracut.render.registry import utcnow
+from sqlmodel import Session
+
+from reelwright.db.session import get_engine
+from reelwright.ingest.manifest import classify_kind
 
 DJI = "D:\\DJI\\DCIM\\100MEDIA\\DJI_0001.MP4"
 SUM = hashlib.sha256(b"dji-0001").hexdigest()

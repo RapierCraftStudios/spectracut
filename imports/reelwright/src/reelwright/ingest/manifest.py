@@ -10,8 +10,6 @@ from __future__ import annotations
 from collections.abc import Iterable
 from pathlib import PurePath, PureWindowsPath
 
-from sqlmodel import Session, select
-
 from spectracut.db.models import (
     TRANSCRIBE_KINDS,
     VIDEO_KINDS,
@@ -20,6 +18,8 @@ from spectracut.db.models import (
     AssetManifest,
     AssetRead,
 )
+from sqlmodel import Session, select
+
 from reelwright.ingest import proxy, transcript
 
 AUDIO_EXTS = frozenset({".wav", ".mp3", ".m4a", ".aac", ".flac"})

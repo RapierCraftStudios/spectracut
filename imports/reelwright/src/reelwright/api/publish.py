@@ -14,9 +14,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
-from sqlmodel import Session, col, select
-
-from reelwright.api.edit import _script_version
 from spectracut.db.models import (
     ApprovalCreate,
     ApprovalRead,
@@ -28,11 +25,14 @@ from spectracut.db.models import (
     PublicationUpdate,
     Render,
 )
-from reelwright.db.session import get_session
 from spectracut.providers.registry import Service, get_provider
-from reelwright.publish import queue, youtube
 from spectracut.render import registry
 from spectracut.script import parse
+from sqlmodel import Session, col, select
+
+from reelwright.api.edit import _script_version
+from reelwright.db.session import get_session
+from reelwright.publish import queue, youtube
 
 router = APIRouter(prefix="/api/publish", tags=["publish"])
 drafts = APIRouter(prefix="/api/projects/{project_id}/publish", tags=["publish"])

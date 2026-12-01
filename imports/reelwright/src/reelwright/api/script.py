@@ -11,14 +11,14 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from spectracut.providers.base import ProviderError, TextProvider
-from sqlmodel import Session, col, select
-
 from spectracut.db.models import Project, ScriptPut, ScriptVersion, ScriptVersionRead
-from reelwright.db.session import get_engine, get_session
+from spectracut.providers.base import ProviderError, TextProvider
 from spectracut.providers.registry import Service, get_provider
 from spectracut.script import ParseResult, Script, ScriptError, parse
 from spectracut.script.writer import DraftScript, WriterError, write_steps
+from sqlmodel import Session, col, select
+
+from reelwright.db.session import get_engine, get_session
 
 router = APIRouter(prefix="/api/projects/{project_id}/script", tags=["script"])
 SessionDep = Annotated[Session, Depends(get_session)]

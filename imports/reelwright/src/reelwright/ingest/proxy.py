@@ -16,11 +16,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from sqlmodel import Session
-
 from spectracut.db.models import Asset
 from spectracut.render import queue
 from spectracut.render.queue import JobKind
+from sqlmodel import Session
 
 PROXY_DIR_ENV = "REELWRIGHT_PROXY_DIR"
 BUDGET_ENV = "REELWRIGHT_PROXY_BUDGET_MB"

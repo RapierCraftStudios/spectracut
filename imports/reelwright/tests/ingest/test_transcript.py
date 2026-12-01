@@ -7,12 +7,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session, select
-
 from spectracut.db.models import RenderJob, Transcript
-from reelwright.db.session import get_engine
-from reelwright.ingest import transcript
-from reelwright.ingest.transcript import words_from_segments
 from spectracut.render import queue
 from spectracut.render.queue import JobKind
 from spectracut.render.worker import (
@@ -22,6 +17,11 @@ from spectracut.render.worker import (
     Agent,
     ResourcePolicy,
 )
+from sqlmodel import Session, select
+
+from reelwright.db.session import get_engine
+from reelwright.ingest import transcript
+from reelwright.ingest.transcript import words_from_segments
 
 SCREEN = {
     "path": "D:\\Recordly\\take-01.mp4",

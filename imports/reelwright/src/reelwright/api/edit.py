@@ -11,13 +11,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from spectracut.edit import FrameRate
-from sqlmodel import Session, col, select
-
 from spectracut.db.models import Asset, Project, ScriptVersion, Transcript, TranscriptWord
-from reelwright.db.session import get_session
 from spectracut.edit import (
     CutLine,
+    FrameRate,
     RetakeMark,
     align_script,
     build_edit,
@@ -27,8 +24,11 @@ from spectracut.edit import (
     score_attempts,
     script_lines,
 )
-from reelwright.ingest.transcript import transcript_to_read
 from spectracut.script import parse
+from sqlmodel import Session, col, select
+
+from reelwright.db.session import get_session
+from reelwright.ingest.transcript import transcript_to_read
 
 router = APIRouter(prefix="/api/projects/{project_id}/edit", tags=["edit"])
 SessionDep = Annotated[Session, Depends(get_session)]

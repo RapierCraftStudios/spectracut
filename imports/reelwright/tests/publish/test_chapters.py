@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 from spectracut.edit.build import edit_to_otio_json
-from reelwright.publish.chapters import Chapter, beat_starts, chapters, format_chapters
 from spectracut.render.split import parse_otio
+
+from reelwright.publish.chapters import Chapter, beat_starts, chapters, format_chapters
 
 from .fixtures import beat_edit
 

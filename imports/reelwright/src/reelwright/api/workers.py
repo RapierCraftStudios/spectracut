@@ -12,11 +12,11 @@ import os
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from spectracut.db.models import JobComplete, RenderJobRead, WorkerHeartbeat, WorkerRead
+from spectracut.render import queue, registry, split
 from sqlmodel import Session
 
-from spectracut.db.models import JobComplete, RenderJobRead, WorkerHeartbeat, WorkerRead
 from reelwright.db.session import get_session
-from spectracut.render import queue, registry, split
 
 TOKEN_ENV = "SPECTRACUT_WORKER_TOKEN"
 

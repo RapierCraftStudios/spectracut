@@ -15,8 +15,6 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlmodel import Session, col, select
-
 from spectracut.db.models import (
     Approval,
     FieldDiff,
@@ -24,6 +22,7 @@ from spectracut.db.models import (
     PublicationStatus,
     Render,
 )
+from sqlmodel import Session, col, select
 
 DIFF_FIELDS = (
     "title",

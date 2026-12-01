@@ -17,9 +17,8 @@ from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from spectracut.providers.base import TextProvider
-
 from spectracut.db.models import ProjectFormat
+from spectracut.providers.base import TextProvider
 from spectracut.script.format import CUE_TYPES, ScriptError
 from spectracut.script.parser import ParseResult, parse
 

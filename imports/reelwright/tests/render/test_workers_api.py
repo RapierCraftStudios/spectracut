@@ -3,13 +3,13 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from spectracut.db.models import WorkerHeartbeat
+from spectracut.render.registry import record_heartbeat, utcnow
 from sqlmodel import Session
 from typer.testing import CliRunner
 
 from reelwright.cli.main import app
-from spectracut.db.models import WorkerHeartbeat
 from reelwright.db.session import get_engine
-from spectracut.render.registry import record_heartbeat, utcnow
 
 runner = CliRunner()
 

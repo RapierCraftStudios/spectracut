@@ -7,10 +7,10 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlmodel import Session
-
 from spectracut.db.models import AffiliateLink, Asset, PublicationFields, Render, Transcript
 from spectracut.providers.service_mocks import MockYouTube
+from sqlmodel import Session
+
 from reelwright.publish import queue, youtube
 
 NOW = datetime(2026, 11, 12, 12, 0, tzinfo=UTC)
