@@ -8,11 +8,30 @@ import pytest
 SPIKE = Path(__file__).resolve().parent.parent / "docs" / "engineering" / "technical-spike.md"
 TEXT = SPIKE.read_text(encoding="utf-8")
 
-SECTIONS = ["Agent-native editor", "Hybrid Resolve", "No-slop quality bar", "Sources", "Compute", "Milestone plan"]
+SECTIONS = [
+    "Agent-native editor",
+    "Hybrid Resolve",
+    "No-slop quality bar",
+    "Sources",
+    "Compute",
+    "Milestone plan",
+]
 TERMS = [
-    "Publication", "Comment", "Metric", "OTIO", "OCIO", "Fairlight", "Resolve Studio",
-    "benchmarks/", "human approval", "VOD", "computeshare#2", "heartbeat picker", "ISD",
-    "Content M1", "Migration from the Reelwright model",
+    "Publication",
+    "Comment",
+    "Metric",
+    "OTIO",
+    "OCIO",
+    "Fairlight",
+    "Resolve Studio",
+    "benchmarks/",
+    "human approval",
+    "VOD",
+    "computeshare#2",
+    "heartbeat picker",
+    "ISD",
+    "Content M1",
+    "Migration from the Reelwright model",
 ]
 
 
