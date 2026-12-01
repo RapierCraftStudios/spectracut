@@ -43,3 +43,27 @@ run unchanged on the copied database.
 Remove the old scheduled tasks `Reelwright worker <name>` and `Reelwright watcher <name>`
 (`Unregister-ScheduledTask`), then rerun the new installers; they register `SpectraCut worker <name>` and
 `SpectraCut watcher <name>`. The worker token variable `SPECTRACUT_WORKER_TOKEN` is unchanged.
+
+## Finding Reelwright's history
+
+Reelwright's full git history is in this repository, but `git log --follow` on a new path stops at the fold-in commit. The import (#374) was a subtree-style merge, and the fold-in (#424–#428) rewrote files as it moved them, so Git doesn't see the moves as renames. To follow a file back, take the old path from the map below, then look it up in the Reelwright side of the import merge:
+
+```sh
+# Original Reelwright commits for a file (paths as they were in Reelwright):
+git log --oneline 6336536^2 -- src/reelwright/render/graph.py
+
+# The file at the moment it was imported, and the fold-in that moved it:
+git log --oneline -- imports/reelwright/src/reelwright/render/graph.py
+```
+
+`6336536` is the import commit, and `^2` is its Reelwright parent.
+
+| Reelwright path | SpectraCut path |
+|---|---|
+| `src/reelwright/{api,audio,captions,cli,db,edit,ingest,prompter,providers,render,script}/` | `src/spectracut/` (same module names) |
+| `src/reelwright/publish/` | `src/spectracut/distribution/` (`youtube.py`, `publish_queue.py`); routes in `src/spectracut/api/publish.py` |
+| `apps/web/` | `apps/web/` |
+| `workers/gpu/`, `workers/watcher/` | `host/spectracut_host/worker/` (`gpu.py`, `watcher.py`); installers in `host/install/` |
+| `tests/e2e/` | `apps/web/e2e/` |
+
+Unmerged Reelwright work, the DJI camera control for #405, is on branch `archive/reelwright-feat-issue-50-lean`, using the old paths.
