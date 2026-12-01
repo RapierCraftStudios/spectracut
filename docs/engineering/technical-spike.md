@@ -42,6 +42,26 @@ The first content project is **ISD** (Indian Spearhead Division, an Arma 3 MilSi
 
 **Rationale**: a merge import keeps full history but plain `--follow` does not cross it; `-c` shows the merge diff and reaches the pre-merge commits (255 entries for `apps/web/package.json`). Rejected: rewriting the import as a squash or filtered rebase, which would drop or rewrite the imported commits.
 
+**Contract link for moved-file history.** The history requirement of a fold (R2, "git mv to keep history") links to `tests/test_layout.py`, whose no-copy test proves the moved module left nothing behind in the import tree, and to the `git log --follow -c` validate above. This supersedes the #430 link, which named `tests/render/test_render_graph.py`; no frozen validate named that file, so the engine found no evidence. No code changes. Held children #425, #427 and #428 keep their scope:
+
+```forge-replan-dispositions
+{
+  "children": {
+    "425": {
+      "disposition": "unchanged"
+    },
+    "427": {
+      "disposition": "unchanged"
+    },
+    "428": {
+      "disposition": "unchanged"
+    }
+  }
+}
+```
+
+**Rationale**: the engine matches evidence tests to requirements by file name in the validate commands, so the link must name a test file a validate runs. Rejected: adding a validate for `tests/render/test_render_graph.py`, because that file does not exist on this base and the no-copy test in `tests/test_layout.py` already runs.
+
 ## Assumptions
 
 - **Users:** marketers and founders who want product videos without a studio; developers and agents that generate video through the MCP server; operators of render hosts. Admins run the hosted cloud.
