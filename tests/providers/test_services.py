@@ -68,6 +68,7 @@ def test_llm_mock_is_a_spectracut_text_provider(no_credentials: None) -> None:
 
     provider = get_provider(Service.llm)
     assert isinstance(provider, TextProvider)
+    assert isinstance(provider, mocks.MockLLM)
     schema = {
         "type": "object",
         "properties": {"items": {"type": "array", "items": {"type": "string"}, "minItems": 2}},
@@ -75,5 +76,7 @@ def test_llm_mock_is_a_spectracut_text_provider(no_credentials: None) -> None:
     }
     completion = provider.complete("system", "prompt", schema=schema)
     assert isinstance(completion, Completion)
-    assert isinstance(completion.output, dict) and len(completion.output["items"]) == 2
+    assert isinstance(completion.output, dict)
+    items = completion.output["items"]
+    assert isinstance(items, list) and len(items) == 2
     assert provider.prompts == ["prompt"]
