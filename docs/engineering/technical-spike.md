@@ -38,6 +38,10 @@ The first content project is **ISD** (Indian Spearhead Division, an Arma 3 MilSi
 
 **Rationale**: the two spikes described overlapping engines (both own an OTIO edit, a render queue, a GPU picker and a QA gate) with different data models, stacks and milestone plans. Running both would mean two schemas and two review paths for the same footage. Rejected: keeping the retired Reelwright name as a separate product that calls SpectraCut, because every content step (cut, grade, mix, captions) is a SpectraCut stage and the learning loop needs edits and metrics in one model.
 
+**History of moved files.** Issue #374 imported the retired Reelwright code under `imports/reelwright/` by merge, and later folds (#424, #425, #427, #428) move it with `git mv`. Moved-file history is checked with `git log --follow -c <path>`, which reaches the "import Reelwright" commit. This supersedes the plain `git log --follow` check, which stops at the merge and returns nothing. Held children #425, #427 and #428 are unchanged by this.
+
+**Rationale**: a merge import keeps full history but plain `--follow` does not cross it; `-c` shows the merge diff and reaches the pre-merge commits (255 entries for `apps/web/package.json`). Rejected: rewriting the import as a squash or filtered rebase, which would drop or rewrite the imported commits.
+
 ## Assumptions
 
 - **Users:** marketers and founders who want product videos without a studio; developers and agents that generate video through the MCP server; operators of render hosts. Admins run the hosted cloud.
