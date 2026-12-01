@@ -1,0 +1,38 @@
+"""Structure checks for the merged SpectraCut technical spike (issue #419)."""
+
+from pathlib import Path
+
+import pytest
+
+SPIKE = Path(__file__).resolve().parent.parent / "docs" / "engineering" / "technical-spike.md"
+TEXT = SPIKE.read_text(encoding="utf-8")
+
+SECTIONS = ["Agent-native editor", "Hybrid Resolve", "No-slop quality bar", "Sources", "Compute", "Milestone plan"]
+TERMS = [
+    "Publication", "Comment", "Metric", "OTIO", "OCIO", "Fairlight", "Resolve Studio",
+    "benchmarks/", "human approval", "VOD", "computeshare#2", "heartbeat picker", "ISD",
+    "Content M1", "Migration from the Reelwright model",
+]
+
+
+@pytest.mark.parametrize("name", SECTIONS)
+def test_section_present(name: str) -> None:
+    assert any(line.startswith("## ") and name in line for line in TEXT.splitlines())
+
+
+@pytest.mark.parametrize("term", TERMS)
+def test_term_present(term: str) -> None:
+    assert term in TEXT
+
+
+def test_reelwright_only_as_retired_or_migration_reference() -> None:
+    allowed = ("imports/reelwright", "formerly", "retired", "superseded", "migrat", "origin")
+    for line in TEXT.splitlines():
+        if "reelwright" in line.lower():
+            assert any(a in line.lower() for a in allowed), line
+
+
+@pytest.mark.parametrize("stage", ["Edit", "Colour", "Audio", "Motion and comp", "Deliver"])
+def test_editor_stage_has_tools_and_recipe(stage: str) -> None:
+    rows = [ln for ln in TEXT.splitlines() if ln.startswith(f"| **{stage}**")]
+    assert rows and "`" in rows[0]

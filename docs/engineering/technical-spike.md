@@ -36,7 +36,7 @@ SpectraCut is **one agent-native studio**: essentially an agent-native DaVinci R
 
 The first content project is **ISD** (Indian Spearhead Division, an Arma 3 MilSim unit): about 209 mission live-stream VODs (about 400 h) turned into Shorts and recaps, posted across platforms, with recruitment and audience growth as goals. ISD is the test bed that makes the whole engine multi-project. Sections added or changed by the merge: Data model (content projects), Agent-native editor, Hybrid Resolve, No-slop quality bar, Sources, Compute, Guardrails, Credentials and Milestone plan.
 
-**Rationale**: the two spikes described overlapping engines (both own an OTIO edit, a render queue, a GPU picker and a QA gate) with different data models, stacks and milestone plans. Running both would mean two schemas and two review paths for the same footage. Rejected: keeping Reelwright as a separate product that calls SpectraCut, because every content step (cut, grade, mix, captions) is a SpectraCut stage and the learning loop needs edits and metrics in one model.
+**Rationale**: the two spikes described overlapping engines (both own an OTIO edit, a render queue, a GPU picker and a QA gate) with different data models, stacks and milestone plans. Running both would mean two schemas and two review paths for the same footage. Rejected: keeping the retired Reelwright name as a separate product that calls SpectraCut, because every content step (cut, grade, mix, captions) is a SpectraCut stage and the learning loop needs edits and metrics in one model.
 
 ## Assumptions
 
@@ -260,7 +260,7 @@ Tenancy: a Workspace holds many Projects; local mode has one workspace. Retentio
 
 **Migration from the Reelwright model.** Existing Reelwright rows map onto the merged model, and Alembic migrations (made with the generator) carry them over:
 
-| Reelwright | Merged model |
+| Reelwright (retired name) | Merged model |
 |---|---|
 | Project (one video) | Video under a default content Project (the creator's channel) |
 | Script, Beat, Cue | Script, Beat, Cue on the Video (unchanged) |
@@ -272,7 +272,7 @@ Tenancy: a Workspace holds many Projects; local mode has one workspace. Retentio
 
 Steps: create one Project per existing channel, set `project_id` on every Video, Source, Publication, Comment and Metric, then drop the single-tenant assumptions. The migration is reversible until the old tables are dropped in a later release.
 
-**Rationale**: the Project above the Video is what makes the engine multi-brand and keeps learning data from leaking between brands, and Script and Beat remain the source of truth so retention maps back to intent. Rejected: a free-form timeline as the source of truth (analytics could not map back to intent), and a separate Reelwright schema (two models for one footage).
+**Rationale**: the Project above the Video is what makes the engine multi-brand and keeps learning data from leaking between brands, and Script and Beat remain the source of truth so retention maps back to intent. Rejected: a free-form timeline as the source of truth (analytics could not map back to intent), and a separate schema under the retired name (two models for one footage).
 
 ## Security and privacy
 
