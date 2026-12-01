@@ -16,8 +16,8 @@ from typing import Any, Protocol
 
 from sqlmodel import Session, col, select
 
-from reelwright.captions import cues, edit_words, style_for, to_srt
-from reelwright.db.models import (
+from spectracut.captions import cues, edit_words, style_for, to_srt
+from spectracut.db.models import (
     AffiliateLink,
     Asset,
     Publication,
@@ -29,7 +29,7 @@ from reelwright.db.models import (
 from reelwright.ingest.transcript import transcript_to_read
 from reelwright.publish import queue
 from reelwright.publish.chapters import chapters, format_chapters
-from reelwright.render.split import parse_otio
+from spectracut.render.split import parse_otio
 
 PLATFORM = "youtube"
 AFFILIATE_DISCLOSURE = "Affiliate links: I may earn a commission."

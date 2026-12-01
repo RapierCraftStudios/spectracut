@@ -9,13 +9,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
-from reelwright.db.models import RenderJob, Transcript
+from spectracut.db.models import RenderJob, Transcript
 from reelwright.db.session import get_engine
 from reelwright.ingest import transcript
 from reelwright.ingest.transcript import words_from_segments
-from reelwright.render import queue
-from reelwright.render.queue import JobKind
-from reelwright.render.worker import (
+from spectracut.render import queue
+from spectracut.render.queue import JobKind
+from spectracut.render.worker import (
     CPU_EXECUTORS,
     GPU_EXECUTORS,
     TRANSCRIBE_JOB,
@@ -317,7 +317,7 @@ def test_transcript_upload_needs_worker_token_when_set(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (asset,) = client.post("/api/assets/manifest", json={"entries": [SCREEN]}).json()
-    monkeypatch.setenv("REELWRIGHT_WORKER_TOKEN", "t0ken-for-test")
+    monkeypatch.setenv("SPECTRACUT_WORKER_TOKEN", "t0ken-for-test")
     url = f"/api/assets/{asset['id']}/transcript"
     assert client.put(url, json={**UPLOAD, "words": WORDS}).status_code == 401
     good = {"Authorization": "Bearer t0ken-for-test"}

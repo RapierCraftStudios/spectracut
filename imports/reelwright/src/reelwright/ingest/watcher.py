@@ -28,7 +28,7 @@ from typing import Any
 import httpx
 
 from reelwright.ingest.manifest import MEDIA_EXTS, classify_kind
-from reelwright.render.worker import TOKEN_ENV, check_server_url
+from spectracut.render.worker import TOKEN_ENV, check_server_url
 
 STABLE_S = 5.0
 POLL_S = 2.0

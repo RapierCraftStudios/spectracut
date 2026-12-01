@@ -3,7 +3,7 @@
 
 Thin wrapper around reelwright.ingest.watcher: polls the DJI and Recordly folders, waits until a
 file stops growing, then posts its checksum, size, kind and duration to the API. Footage never
-leaves this PC. Installed by install.ps1; the token comes from REELWRIGHT_WORKER_TOKEN.
+leaves this PC. Installed by install.ps1; the token comes from SPECTRACUT_WORKER_TOKEN.
 
     python workers/watcher/watch.py --server https://<dev-server>.<tailnet>.ts.net \\
         --dji D:\\DJI --recordly D:\\Recordly

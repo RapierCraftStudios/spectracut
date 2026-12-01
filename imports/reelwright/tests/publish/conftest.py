@@ -9,8 +9,8 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-from reelwright.db.models import Project, Render
-from reelwright.edit.build import edit_to_otio_json
+from spectracut.db.models import Project, Render
+from spectracut.edit.build import edit_to_otio_json
 
 from .fixtures import beat_edit
 

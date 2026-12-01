@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, col, select
 
-from reelwright.db.models import Project, ProjectCreate, ProjectRead
+from spectracut.db.models import Project, ProjectCreate, ProjectRead
 from reelwright.db.session import get_session
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])

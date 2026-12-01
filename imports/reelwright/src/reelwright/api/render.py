@@ -18,11 +18,11 @@ from sqlmodel import Session, col, select
 
 from reelwright.api.assets import _sync_chunks
 from reelwright.api.workers import WorkerAuth
-from reelwright.db.models import Project, QAReport, Render, RenderCreate, RenderRead
+from spectracut.db.models import Project, QAReport, Render, RenderCreate, RenderRead
 from reelwright.db.session import get_session
 from reelwright.ingest import proxy
-from reelwright.render import registry, split
-from reelwright.render.graph import UnsupportedEdit
+from spectracut.render import registry, split
+from spectracut.render.graph import UnsupportedEdit
 
 router = APIRouter(prefix="/api/projects/{project_id}/renders", tags=["render"])
 SessionDep = Annotated[Session, Depends(get_session)]

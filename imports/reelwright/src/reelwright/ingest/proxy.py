@@ -18,9 +18,9 @@ from typing import Any
 
 from sqlmodel import Session
 
-from reelwright.db.models import Asset
-from reelwright.render import queue
-from reelwright.render.queue import JobKind
+from spectracut.db.models import Asset
+from spectracut.render import queue
+from spectracut.render.queue import JobKind
 
 PROXY_DIR_ENV = "REELWRIGHT_PROXY_DIR"
 BUDGET_ENV = "REELWRIGHT_PROXY_BUDGET_MB"

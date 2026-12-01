@@ -277,7 +277,7 @@ justify it.
 | AlterLab Hands sessions for X, Instagram, Facebook and TikTok (creator signs in once per site via `alterlab_connect`; Reelwright never sees cookies or passwords) | `ALTERLAB_API_KEY` (scopes `hands:read`, `hands:write`) | Connect social accounts to AlterLab Hands | `MockHands` (records task actions) |
 | Music/SFX library subscription with API or bulk export | `MUSIC_LIBRARY_API_KEY` | Licensed music library | `MockMusic` (bundled CC0 test tracks) |
 | AlterLab API key (scrape, `hands:read`, `hands:write`) | `ALTERLAB_API_KEY` | AlterLab key for Reelwright | `MockAlterLab` (fixture pages) |
-| GPU worker enrolment on MrDubey and Legion (Windows admin steps) | `REELWRIGHT_WORKER_TOKEN` | Install GPU workers | `LocalCpuWorker` (CPU ffmpeg) |
+| GPU worker enrolment on MrDubey and Legion (Windows admin steps) | `SPECTRACUT_WORKER_TOKEN` | Install GPU workers | `LocalCpuWorker` (CPU ffmpeg) |
 | Teleprompter hardware (beam splitter + phone mount) | — | Teleprompter hardware | phone-above-lens mode |
 
 **Rationale**: every platform account, paid tier and admin install needs a human, and some need days for app review

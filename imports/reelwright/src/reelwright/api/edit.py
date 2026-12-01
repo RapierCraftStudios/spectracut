@@ -14,9 +14,9 @@ from pydantic import BaseModel, Field
 from spectracut.edit import FrameRate
 from sqlmodel import Session, col, select
 
-from reelwright.db.models import Asset, Project, ScriptVersion, Transcript, TranscriptWord
+from spectracut.db.models import Asset, Project, ScriptVersion, Transcript, TranscriptWord
 from reelwright.db.session import get_session
-from reelwright.edit import (
+from spectracut.edit import (
     CutLine,
     RetakeMark,
     align_script,
@@ -28,7 +28,7 @@ from reelwright.edit import (
     script_lines,
 )
 from reelwright.ingest.transcript import transcript_to_read
-from reelwright.script import parse
+from spectracut.script import parse
 
 router = APIRouter(prefix="/api/projects/{project_id}/edit", tags=["edit"])
 SessionDep = Annotated[Session, Depends(get_session)]

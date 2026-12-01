@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, col, select
 
-from reelwright.db.models import Project, ScriptVersion, TakeMark, TakeMarkCreate, TakeMarkRead
+from spectracut.db.models import Project, ScriptVersion, TakeMark, TakeMarkCreate, TakeMarkRead
 from reelwright.db.session import get_session
 
 router = APIRouter(prefix="/api/prompter/{project_id}", tags=["prompter"])

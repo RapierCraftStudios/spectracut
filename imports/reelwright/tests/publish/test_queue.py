@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 from sqlmodel import Session
 
-from reelwright.db.models import Publication, PublicationFields, PublicationStatus, Render
-from reelwright.providers.mocks import MockYouTube
+from spectracut.db.models import Publication, PublicationFields, PublicationStatus, Render
+from spectracut.providers.service_mocks import MockYouTube
 from reelwright.publish import queue, youtube
 
 NOW = datetime(2026, 11, 12, 12, 0, tzinfo=UTC)

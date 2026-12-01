@@ -22,11 +22,11 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlmodel import Session, select
 from starlette.concurrency import run_in_threadpool
 
-from reelwright.db.models import Project, ScriptVersion
+from spectracut.db.models import Project, ScriptVersion
 from reelwright.db.session import get_engine
 from reelwright.prompter.align import Position, ScriptAligner, spoken_lines
 from reelwright.prompter.asr import AsrUnavailable, StreamingAsr, make_asr
-from reelwright.script import parse
+from spectracut.script import parse
 
 router = APIRouter(prefix="/api/prompter/{project_id}", tags=["prompter"])
 

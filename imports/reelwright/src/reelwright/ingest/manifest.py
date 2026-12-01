@@ -12,7 +12,7 @@ from pathlib import PurePath, PureWindowsPath
 
 from sqlmodel import Session, select
 
-from reelwright.db.models import (
+from spectracut.db.models import (
     TRANSCRIBE_KINDS,
     VIDEO_KINDS,
     Asset,

@@ -10,7 +10,7 @@ from typing import Any
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
-from reelwright.db.models import Asset, Transcript, TranscriptWord
+from spectracut.db.models import Asset, Transcript, TranscriptWord
 from reelwright.db.session import get_engine
 
 otio: Any = importlib.import_module("opentimelineio")

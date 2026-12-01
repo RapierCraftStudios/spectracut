@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from sqlmodel import Session, col, select
 
 from reelwright.api.workers import WorkerAuth
-from reelwright.db.models import (
+from spectracut.db.models import (
     Asset,
     AssetDetail,
     AssetManifest,

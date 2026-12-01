@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Transcribe job: word-timed speech of one media file, written as JSON for upload.
 
-Run by the worker agent (reelwright.render.worker, transcribe executors) under its resource policy
+Run by the worker agent (spectracut.render.worker, transcribe executors) under its resource policy
 (low priority, RAM cap). Engines are tried in order: WhisperX (word alignment), then faster-whisper
 (word_timestamps). When every engine fails on CUDA (no driver, out of memory) the chain runs
 again on the CPU with int8. Engines are imported only when tried, so this module imports without

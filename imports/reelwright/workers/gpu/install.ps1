@@ -38,11 +38,11 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
 uv tool install --force $Source
 $rw = (Get-Command rw -ErrorAction Stop).Source
 
-if (-not [Environment]::GetEnvironmentVariable('REELWRIGHT_WORKER_TOKEN', 'User')) {
-  $secure = Read-Host -AsSecureString 'Worker token (REELWRIGHT_WORKER_TOKEN)'
+if (-not [Environment]::GetEnvironmentVariable('SPECTRACUT_WORKER_TOKEN', 'User')) {
+  $secure = Read-Host -AsSecureString 'Worker token (SPECTRACUT_WORKER_TOKEN)'
   $plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto(
     [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
-  [Environment]::SetEnvironmentVariable('REELWRIGHT_WORKER_TOKEN', $plain, 'User')
+  [Environment]::SetEnvironmentVariable('SPECTRACUT_WORKER_TOKEN', $plain, 'User')
 }
 
 $argList = @('worker', 'run', '--server', $Server, '--name', $Name, '--mem-cap-mb', $MemCapMB)

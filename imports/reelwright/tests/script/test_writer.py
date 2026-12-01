@@ -9,10 +9,10 @@ import pytest
 from pydantic import JsonValue
 from spectracut.providers.mock_text import MockTextProvider, instance_of
 
-from reelwright.db.models import ProjectFormat
-from reelwright.providers.mocks import MockLLM
-from reelwright.script import parse, writer
-from reelwright.script.writer import DraftScript, WriterError, write_script
+from spectracut.db.models import ProjectFormat
+from spectracut.providers.service_mocks import MockLLM
+from spectracut.script import parse, writer
+from spectracut.script.writer import DraftScript, WriterError, write_script
 
 NASTY = [
     "[zoom: x] look at this",

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """/api/workers: heartbeat, job pull and completion for render workers (spike § Route/API map).
 
-Heartbeat, next and complete need `Authorization: Bearer <REELWRIGHT_WORKER_TOKEN>` when that
+Heartbeat, next and complete need `Authorization: Bearer <SPECTRACUT_WORKER_TOKEN>` when that
 env var is set. With it unset (dev, CI, mock provider) they are open; the API binds to loopback.
 """
 
@@ -14,11 +14,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from sqlmodel import Session
 
-from reelwright.db.models import JobComplete, RenderJobRead, WorkerHeartbeat, WorkerRead
+from spectracut.db.models import JobComplete, RenderJobRead, WorkerHeartbeat, WorkerRead
 from reelwright.db.session import get_session
-from reelwright.render import queue, registry, split
+from spectracut.render import queue, registry, split
 
-TOKEN_ENV = "REELWRIGHT_WORKER_TOKEN"
+TOKEN_ENV = "SPECTRACUT_WORKER_TOKEN"
 
 router = APIRouter(prefix="/api/workers", tags=["workers"])
 SessionDep = Annotated[Session, Depends(get_session)]

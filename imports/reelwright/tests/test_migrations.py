@@ -5,7 +5,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import inspect
 from sqlmodel import SQLModel
 
-from reelwright.db import models  # noqa: F401
+from spectracut.db import models  # noqa: F401
 from reelwright.db.session import alembic_config, get_engine, migrate
 
 

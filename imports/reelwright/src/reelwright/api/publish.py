@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse
 from sqlmodel import Session, col, select
 
 from reelwright.api.edit import _script_version
-from reelwright.db.models import (
+from spectracut.db.models import (
     ApprovalCreate,
     ApprovalRead,
     Project,
@@ -29,10 +29,10 @@ from reelwright.db.models import (
     Render,
 )
 from reelwright.db.session import get_session
-from reelwright.providers.registry import Service, get_provider
+from spectracut.providers.registry import Service, get_provider
 from reelwright.publish import queue, youtube
-from reelwright.render import registry
-from reelwright.script import parse
+from spectracut.render import registry
+from spectracut.script import parse
 
 router = APIRouter(prefix="/api/publish", tags=["publish"])
 drafts = APIRouter(prefix="/api/projects/{project_id}/publish", tags=["publish"])

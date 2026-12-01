@@ -7,7 +7,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
-from reelwright.db import models  # noqa: F401  (registers tables on SQLModel.metadata)
+from spectracut.db import models  # noqa: F401  (registers tables on SQLModel.metadata)
 from reelwright.db.session import database_url
 
 config = context.config

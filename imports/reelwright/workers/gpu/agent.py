@@ -3,7 +3,7 @@
 
 Thin wrapper around `rw worker run`: heartbeat GPU stats, pull jobs over HTTPS on the tailnet,
 run them at low priority (and a RAM cap with --mem-cap-mb). Installed by install.ps1; the server
-URL is a parameter and the token comes from REELWRIGHT_WORKER_TOKEN, never from a file here.
+URL is a parameter and the token comes from SPECTRACUT_WORKER_TOKEN, never from a file here.
 
     python workers/gpu/agent.py --server https://<dev-server>.<tailnet>.ts.net [--cpu]
 """
