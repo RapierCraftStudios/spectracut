@@ -62,3 +62,11 @@ def test_editor_stage_has_tools_and_recipe(stage: str) -> None:
 def test_history_decision_recorded() -> None:
     assert "git log --follow -c" in TEXT
     assert "supersedes the plain `git log --follow` check" in TEXT
+
+
+def test_link_decision_recorded() -> None:
+    assert "supersedes the #430 link" in TEXT
+    assert "`tests/test_layout.py`" in TEXT
+    block = TEXT.split("```forge-replan-dispositions", 1)[1].split("```", 1)[0]
+    for child in ("425", "427", "428"):
+        assert f'"{child}": {{\n      "disposition": "unchanged"' in block
