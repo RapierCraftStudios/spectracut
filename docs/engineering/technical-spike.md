@@ -25,6 +25,19 @@ It grows out of the AlterLab launch-trailer pipeline (RapierCraftStudios/AlterLa
 - a director's grammar for shot variety;
 - a list of failure modes (haze, dim screens, static UI, real-brand leaks, the same push-in on every shot).
 
+## Merged scope: one agent-native studio
+
+> Merged 2026-12-01 (issue #419). The Reelwright spike (`imports/reelwright/docs/engineering/technical-spike.md`, issue #375) is superseded by this document. The Reelwright name is retired: its engine is now SpectraCut's content layer.
+
+SpectraCut is **one agent-native studio**: essentially an agent-native DaVinci Resolve plus a content engine. Three jobs share one data model, one tool surface and one quality bar:
+- **Make:** research, script, storyboard, CGI and Blender production, live-UI capture, creator footage and gameplay VODs.
+- **Edit and finish:** timeline editing, colour, audio and the mix, motion graphics and compositing, delivery. All of it is driven by agents through typed MCP tools, and every step can be replayed from a recipe.
+- **Publish and grow:** content projects (brands), multi-platform posting behind approval, community engagement, analytics and the learning loop.
+
+The first content project is **ISD** (Indian Spearhead Division, an Arma 3 MilSim unit): about 209 mission live-stream VODs (about 400 h) turned into Shorts and recaps, posted across platforms, with recruitment and audience growth as goals. ISD is the test bed that makes the whole engine multi-project. Sections added or changed by the merge: Data model (content projects), Agent-native editor, Hybrid Resolve, No-slop quality bar, Sources, Compute, Guardrails, Credentials and Milestone plan.
+
+**Rationale**: the two spikes described overlapping engines (both own an OTIO edit, a render queue, a GPU picker and a QA gate) with different data models, stacks and milestone plans. Running both would mean two schemas and two review paths for the same footage. Rejected: keeping the retired Reelwright name as a separate product that calls SpectraCut, because every content step (cut, grade, mix, captions) is a SpectraCut stage and the learning loop needs edits and metrics in one model.
+
 ## Assumptions
 
 - **Users:** marketers and founders who want product videos without a studio; developers and agents that generate video through the MCP server; operators of render hosts. Admins run the hosted cloud.
@@ -90,6 +103,11 @@ It grows out of the AlterLab launch-trailer pipeline (RapierCraftStudios/AlterLa
   A look (see Production pipeline) may add bloom, grain, lens effects or atmosphere, but only within that look's QA thresholds, and UI legibility always wins over the look.
 - **Commercial licensing:** media is marked "commercial-safe" only when every voice, music, SFX and image source carries a commercial licence. Exports for paid ads require commercial-safe.
 - **Secrets** live only in environment or secret stores; never in specs, recipes, logs or renders.
+- **Nothing is published, posted, replied or sent without a recorded human approval.** Uploads, posts, comment replies and sponsor emails are drafted and queued; a human approves each in the review page or dashboard, and scheduled publishing only runs approved items. Below-bar output never reaches that queue (see No-slop quality bar).
+- **Raw footage and VODs stay off the control-plane disk.** Only proxies, transcripts, audio stems and small assets are stored there, behind a free-disk check before every write.
+- **The owner's work PC is lent, never taken.** GPU jobs there run at low priority with a RAM cap and yield to full-screen or heavy GPU use; lanes are never resized or added.
+- **Only licensed or original music and SFX** in final videos; no AI-generated music in published content (Content ID and copyright risk). Facts in scripts carry a source. Sponsor and affiliate content always gets the platform paid-promotion flag and a disclosure.
+- **Every automated edit is reversible:** each cut exports OTIO so a human can finish it in an NLE or in Resolve.
 - **AGPL-3.0-or-later** for all code, with a CLA on every contribution so dual licensing stays possible. Brand kits and customer assets are not part of the codebase.
 
 ## Stack
@@ -220,6 +238,42 @@ Retention: media is kept until the project is deleted; caches are evicted LRU by
 
 **Rationale**: specs and recipes are the source of truth and renders are derived and cacheable, so anything approved can be re-rendered exactly. Rejected: storing `.blend` files as the source, which can't be diffed or replayed and drifts from intent.
 
+### Content projects: the merged data model
+
+One hierarchy, from brand down to the metrics that flow back up:
+
+**Project** (a content brand) → **Videos** and **Films** → shots, takes and clips → **Edit** (OTIO) → **Renders** → **Publications**, **Comments** and **Metrics**.
+
+| Entity | What it is |
+|---|---|
+| **Project** (content brand) | identity (voice guide, tone, house style, audience), goals (for example subscribers, recruitment applications), platform accounts, sources, voice profiles, community channels and its own learning data. Replaces the campaign-level `Project` above, which becomes a Film or Video under it. |
+| **Video**, **Film** | one piece of content under a Project: a long video, a Short, a vlog, an ad or a launch film. Owns a Script (versioned markdown with typed Beats and cues), a Production and its Edits |
+| **Source** | local footage, live-UI capture, CGI or a YouTube channel (VOD list, audio first, on-demand section download); see Sources |
+| **Take**, **Clip** | a span of a source aligned to a Beat or shot, with quality scores; a Clip adds a virality score with reasons and platform variants |
+| **Edit** | an OTIO timeline plus a version; the single editable truth for cut, colour, audio and motion decisions |
+| **VoiceProfile** | host voiceprint and per-word speaker labels used by ingest and captions |
+| **Publication** | platform, status (draft, approved, scheduled, live), remote id, approval record, per-platform variant |
+| **Comment** | platform comment with triage label, draft reply and approval (extends the frame-accurate review comment) |
+| **Metric**, **BeatInsight** | per-publication views, watch time, CTR and retention curve; retention-to-beat deltas learned per Project |
+
+Tenancy: a Workspace holds many Projects; local mode has one workspace. Retention: proxies are deleted 30 days after publish; transcripts, edits and metrics are kept for good because they are the learning data.
+
+**Migration from the Reelwright model.** Existing Reelwright rows map onto the merged model, and Alembic migrations (made with the generator) carry them over:
+
+| Reelwright (retired name) | Merged model |
+|---|---|
+| Project (one video) | Video under a default content Project (the creator's channel) |
+| Script, Beat, Cue | Script, Beat, Cue on the Video (unchanged) |
+| Asset | Source file; the Recordly event log stays attached |
+| Take, Edit (OTIO), RenderJob | Take, Edit, Job and Render |
+| Clip | Clip |
+| Publication, Metric, BeatInsight, Comment | Publication, Metric, BeatInsight, Comment, now scoped by Project |
+| Sponsor and Affiliate | records on the Project |
+
+Steps: create one Project per existing channel, set `project_id` on every Video, Source, Publication, Comment and Metric, then drop the single-tenant assumptions. The migration is reversible until the old tables are dropped in a later release.
+
+**Rationale**: the Project above the Video is what makes the engine multi-brand and keeps learning data from leaking between brands, and Script and Beat remain the source of truth so retention maps back to intent. Rejected: a free-form timeline as the source of truth (analytics could not map back to intent), and a separate schema under the retired name (two models for one footage).
+
 ## Security and privacy
 
 - Local mode binds to 127.0.0.1 with a generated token. The cloud uses Auth.js sessions plus scoped API keys with per-key render quotas.
@@ -286,6 +340,10 @@ Retention: media is kept until the project is deleted; caches are evicted LRU by
 | Package publishing (PyPI, npm trusted publishing) | `PYPI_TRUSTED_PUBLISHING`, `NPM_TOKEN` | Package registry publishing | `--dry-run` builds |
 | CLA bot + trademark clearance | `CLA_ASSISTANT_GIST_URL` | CLA and trademark | n/a |
 | Ad platform accounts (YouTube, Meta, TikTok, X, LinkedIn, Reddit) | `YOUTUBE_API_KEY`, `META_ACCESS_TOKEN` | Ad and analytics platform accounts | `providers/mock_metrics.py` |
+| Google Cloud OAuth client (YouTube Data and Analytics API) | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | YouTube API OAuth client | `providers/mock_youtube.py` (records uploads, canned analytics) |
+| AlterLab Hands sessions for X, Instagram, Facebook and TikTok (sign-in once per site; SpectraCut never sees cookies or passwords) | `ALTERLAB_API_KEY` (scopes `hands:read`, `hands:write`) | Connect social accounts to AlterLab Hands | `providers/mock_hands.py` |
+| Licensed music and SFX library | `MUSIC_LIBRARY_API_KEY` | Licensed music library | bundled CC0 test tracks |
+| Resolve Studio licence on a bridge host (optional) | none (local scripting API) | none (optional backend) | built-in engine |
 
 **Rationale**: AI calls ride the user's existing ChatGPT and Claude subscriptions through the official CLIs' OAuth sign-in, so a new user needs no API keys and SpectraCut never stores AI tokens. For the hosted cloud, provider terms are checked before subscription sign-in is offered; until then the cloud uses each workspace's own keys. Each remaining external input is something agents cannot create (accounts, payments, legal). Mocks keep every code path testable in dev and CI, so no build issue blocks on a human.
 
@@ -744,7 +802,89 @@ The long-term product: anyone types a prompt and gets a finished video, better t
 
 **Rationale**: a studio pipeline beats one-pass generation on control, consistency, editability, sound and length, and its quality improves with every asset, skill and benchmark added. Building the service last means selling a product already proven on RapierCraft's own films. Rejected: building the hosted web app and cloud early, which would spend the first milestones on accounts and billing instead of output quality.
 
+## Agent-native editor: the Resolve stages as tools
+
+SpectraCut covers what DaVinci Resolve's pages do, but every stage is a set of typed MCP tools over the same `Edit`, and every call lands in a replayable recipe (content hash, replay gives the same result). Stages and their tool families:
+
+| Stage (Resolve page) | What it does | Typed MCP tools (examples) | Recipe |
+|---|---|---|---|
+| **Edit** (Cut, Edit) | OTIO timeline operations: ingest, rough cut from takes and Beats, trim, ripple, roll, slip, split, L and J cuts, markers, speed ramps, conform | `edit.add_clip`, `edit.trim`, `edit.ripple_delete`, `edit.cut_on_action`, `edit.export_otio` | ordered OTIO operation log |
+| **Colour** (Color) | OCIO colour-managed pipeline, LUTs, grade nodes (primary, secondary, curves, qualifiers), shot matching to a reference, Looks | `color.set_transform`, `color.apply_lut`, `color.grade_node`, `color.match_shot` | node graph plus OCIO config hash |
+| **Audio** (Fairlight) | dialogue clean-up, mix buses, loudness targets, music ducking, stems | `audio.clean_dialogue`, `audio.route_bus`, `audio.duck_music`, `audio.normalize` | `AudioRecipe` (Ardour session writer) |
+| **Motion and comp** (Fusion) | HTML scene runtime for motion graphics and titles, Blender compositing for CGI and passes | `motion.render_scene`, `comp.add_layer`, `comp.apply_pass_graph` | scene and compositing graph |
+| **Deliver** | platform presets, captions, aspect reframing, QA, export | `deliver.preset`, `deliver.captions`, `deliver.reframe`, `deliver.qa` | preset id plus encoder settings |
+
+- Every tool validates its arguments against a Pydantic schema, is idempotent for a given recipe version and returns a diff of the Edit so a Critic can review the change, not the whole film.
+- Stages run in any order but the graph tracks dirty state: a trim re-runs only the grade, mix and deliver nodes that depend on it.
+- Each stage has a Critic (see No-slop quality bar). Tools never write the OTIO file directly; they go through the edit model in `src/spectracut/edit/` and `finishing/`.
+
+**Rationale**: a typed tool per operation is what lets an agent edit reliably, lets humans review diffs and lets any step replay. Rejected: scripting a GUI editor by screen control (not replayable, not headless) and free-form ffmpeg command lines as the edit model.
+
+## Hybrid Resolve: built-in engine by default, Resolve Studio as an option
+
+- **Built-in engine (default).** The stages above run headless on any GPU host with no Resolve licence, through the render host agent. All acceptance and benchmark runs use it.
+- **Resolve Studio bridge (optional backend).** On a licensed host, SpectraCut drives Resolve Studio through its Python scripting API for two stages: the **colour grade** and the **Fairlight mix**. The bridge takes the OTIO `Edit` and the recipe, builds the Resolve project, applies the grade and mix, renders and returns the result as a new Edit version. The backend is picked per stage and per host in config; if the bridge is unavailable the built-in engine runs.
+- **Owner hand-off with a round trip.** The owner can open any Edit in Resolve (OTIO plus media and the grade or mix recipe), polish it by hand, and send it back: SpectraCut re-imports the OTIO, diffs it against the last agent version, records the human changes as a version and lets the learning data note them. Agents never overwrite a human-owned version.
+
+**Rationale**: agent-first means the default path has no licence, GUI or interactive host. Resolve Studio is the best grade and mix tool, so it is offered where a licence exists. Rejected: making Resolve required, which blocks headless and hosted use, and Resolve-only automation, which cannot be replayed on other hosts.
+
+## No-slop quality bar
+
+Nothing ships because it was generated; it ships because it cleared a bar.
+
+- **A critic per stage.** Every stage (research, script, storyboard, edit, colour, audio, motion and comp, deliver, packaging) has a Critic with a written rubric (`benchmarks/rubrics/<rubric>.json`) and reference benchmarks (`benchmarks/sets/`, see `benchmarks/README.md`). Output below the bar is **revised** (bounded loop) or **rejected**, never shipped.
+- **Human approval before publishing.** A final human approval is required before anything is published. The Critic can only block or pass to review; it can never publish.
+- **Measurable gates per format.** The same gates apply to long videos, Shorts, ads and films, with thresholds per format profile:
+
+| Gate | Measured by |
+|---|---|
+| Pacing | shot-length distribution and dead-air ratio against the format's reference set |
+| Cut on action and dialogue | cuts land on motion peaks or phrase boundaries; no cut mid-word |
+| Mix loudness and intelligibility | integrated LUFS and true peak per platform target; dialogue-to-music ratio and an intelligibility score |
+| Colour consistency | shot-to-shot colour distance after the grade; skin and neutral checks |
+| Caption legibility | contrast, size, safe area, reading speed, sync error |
+| Motion craft | easing, hierarchy and brand-style checks on rendered frame sequences |
+| Story structure | Beats present and ordered (hook, setup, payoff), checked against the Script |
+
+- **Calibration.** Critic scores are calibrated against human ratings (`ratings.jsonl`); a change that lowers a benchmark score does not merge.
+
+**Rationale**: volume without a bar produces slop, which is the thing this studio exists not to make. Rejected: a single end-of-pipeline QA pass (too late and too coarse) and publishing on Critic approval alone.
+
+## Sources
+
+Every Video draws on one or more Sources, all of them per Project:
+- **Local footage:** creator camera and screen takes, b-roll; proxies and transcripts are stored, raw files stay on the owner's machine.
+- **Live-UI capture:** deterministic Playwright capture of a running product (`@spectracut/capture`).
+- **CGI:** Blender scenes and assets produced by the studio.
+- **YouTube channel VODs:** list a channel's VODs, fetch the **audio first** (cheap), transcribe and mine it for highlights, then download only the **section** of video needed for a chosen Clip, on demand. For ISD this keeps 209 VODs (about 400 h) off disk while still searchable.
+
+The gameplay pipeline runs on these: highlight mining, then a Short or recap edit, 9:16 or 16:9 render, packaging per platform, a private or draft Publication, batch approval, scheduled cross-posting, engagement, Metrics and learning. Platform limits are tracked per Project and platform (for example YouTube uploads cost 1,600 of the default 10,000 daily quota units, about 6 uploads a day per Google project), and a planner spreads posts within them.
+
+## Compute: one GPU placement layer
+
+All GPU work (Blender renders, previews, NVENC, local models, ASR, reframing) goes through **one placement layer** with one interface. Its primary backend is **computeshare leases** (see computeshare GPUs above; computeshare#2, #4 and #7, SpectraCut issue #415). The existing heartbeat picker over registered `spectracut-host` agents stays as the **fallback** when computeshare is off or has no free card. Callers never name a host. The owner's work PC keeps its lending mode and low-priority rules in both backends.
+
+**Rationale**: two ways to pick a GPU would split scheduling rules and lending modes. Rejected: dropping the heartbeat picker, which is the only path for self-hosters without computeshare.
+
 ## Milestone plan
+
+### One ordered plan (merged)
+
+SpectraCut M2–M5, the Content milestones (formerly Reelwright M1–M4) and the ISD gameplay test bed form one sequence. ISD is the first content project.
+
+| Order | Milestone | Scope |
+|---|---|---|
+| 1 | **M1 Foundation** (done) | skeleton, schemas, production graph, host agent, harness |
+| 2 | **ISD gameplay test bed** | content Project model, YouTube VOD source, voice profiles, highlight miner, 9:16 Shorts, mission recap, per-project publishing and community, computeshare placement; ISD is the first Project |
+| 3 | **M2 First film** plus **Content M1** (first video) | AlterLab launch film at `standard`; creator footage ingest, best-take rough cut, captions, loudness QA, upload behind approval |
+| 4 | **Content M2** (look and Shorts) | motion engine and component library, cue-driven b-roll, music and SFX with ducking, multi-platform publishing, render critique |
+| 5 | **M3 Premium and cinema** plus **Content M3** (growth loop) | departments in depth, Critic calibration; analytics ingest, retention-to-beat learning, outlier research, fact check, community triage |
+| 6 | **M4 Long-form, distribution and open source** plus **Content M4** (business and release) | long-form, HDR and immersive; affiliate and sponsor handling, one-command install and creator docs |
+| 7 | **M5 Hosted service** | prompt to finished video, accounts, billing, cloud fleet |
+
+**Rationale**: the test bed comes right after the foundation because it forces the multi-project model and the VOD pipeline early, on real footage with a real goal. Content milestones are folded into the SpectraCut ones they share stages with, so no stage is built twice. Rejected: finishing every SpectraCut milestone before any content work, which delays the learning data the quality loop needs.
+
+### SpectraCut milestone detail
 
 Each milestone ends with a real AlterLab deliverable judged against its benchmark, so quality is proven on real work, not on demos.
 
