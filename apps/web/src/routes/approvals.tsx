@@ -13,8 +13,8 @@ import {
   updatePublication,
 } from "../api";
 
-const CACHE_KEY = "reelwright.approvals";
-const APPROVER_KEY = "reelwright.approver";
+const CACHE_KEY = "spectracut.approvals";
+const APPROVER_KEY = "spectracut.approver";
 
 type GroupId = "waiting" | "scheduled" | "live";
 

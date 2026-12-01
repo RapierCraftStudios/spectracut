@@ -123,7 +123,7 @@ The first content project is **ISD** (Indian Spearhead Division, an Arma 3 MilSi
 **Other components:**
 - **Capture (`@spectracut/capture`):** TypeScript and Playwright (Chromium or Edge) with a virtual clock (`page.clock`), producing PNG sequences and DOM-layer exports.
 - **Review page (`apps/review`):** a small local page served by `spectracut serve`: the gate queue, a frame-accurate player with audio, approve/reject and frame-pinned comments. No accounts, localhost only. Productions are started and steered from Claude Code (MCP) and the CLI.
-- **Hosted web app (`apps/web`, M5 only):** Next.js, shadcn/ui plus Tailwind, Auth.js and Stripe, built when the hosted service starts.
+- **Web app (`apps/web`):** Vite and React with react-router: script editor, teleprompter, projects and approvals, served by the API. Accounts and billing for the hosted service (M5) are added on top of it later.
 - **Media:** ffmpeg for encode and mux, pyloudnorm for loudness, OpenCV and Pillow for QA metrics, and Tesseract (local) for OCR.
 - **Local models:** a model runtime on the render hosts' GPUs for every AI job that isn't Claude, ChatGPT or ElevenLabs (see Cost and external dependencies).
 
@@ -164,7 +164,7 @@ spectracut/
   packages/capture/              # @spectracut/capture (TypeScript, Playwright)
   integrations/forgedock/        # optional ForgeDock skills (demo, release) and failure-issue writer
   apps/review/                   # local review page (gates, player, comments)
-  apps/web/                      # hosted service web app (M5)
+  apps/web/                      # web app (script editor, prompter, approvals)
   site/                          # static marketing site
   brands/examples/spellwise/     # fictional demo brand kit + demo app for acceptance
   docs/engineering/              # this spike, ADRs
