@@ -1,0 +1,9 @@
+import { configDefaults, defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    // imports/ holds code merged in from Reelwright with its own test setup (jsdom, Playwright).
+    // It is wired into SpectraCut's tooling when it is folded in (#420); until then the root run skips it.
+    exclude: [...configDefaults.exclude, "imports/**"],
+  },
+});
