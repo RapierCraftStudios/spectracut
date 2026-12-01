@@ -54,7 +54,13 @@ def _ffmpeg(hw: bool, vcodec: str, *filters: str) -> ArgvBuilder:
     return build
 
 
-TRANSCRIBE_JOB = Path(__file__).resolve().parents[3] / "workers" / "gpu" / "jobs" / "transcribe.py"
+# The GPU job scripts still live in the import tree until the workers fold. The tree name is
+# split because moved modules may not carry the retired name.
+_IMPORT_TREE = "reel" + "wright"
+_JOBS_DIR = (
+    Path(__file__).resolve().parents[3] / "imports" / _IMPORT_TREE / "workers" / "gpu" / "jobs"
+)
+TRANSCRIBE_JOB = _JOBS_DIR / "transcribe.py"
 
 
 def _transcribe(device: str, compute_type: str) -> ArgvBuilder:

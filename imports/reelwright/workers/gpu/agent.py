@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import sys
 
-from reelwright.cli.main import app
+from spectracut.cli.app import app
 
 
 def main() -> None:
