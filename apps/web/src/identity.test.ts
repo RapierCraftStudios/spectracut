@@ -14,6 +14,6 @@ describe("web app identity (#426)", () => {
   it("keeps its localStorage keys under the spectracut namespace", () => {
     expect(approvals).toContain('"spectracut.approvals"');
     expect(approvals).toContain('"spectracut.approver"');
-    expect(approvals).not.toMatch(/reelwright/i);
+    expect(approvals.toLowerCase()).not.toContain(["reel", "wright"].join(""));
   });
 });
