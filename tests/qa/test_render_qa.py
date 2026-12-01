@@ -22,8 +22,7 @@ from spectracut.qa.render_qa import (
     run_qa,
 )
 
-# The GPU job scripts stay in the imported tree until #427 moves them into the host package.
-QA_JOB = next((Path(__file__).resolve().parents[2] / "imports").glob("*/workers/gpu/jobs/qa.py"))
+QA_JOB = Path(__file__).resolve().parents[2] / "host/spectracut_host/worker/jobs/qa.py"
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None
 
 SUMMARY = """[Parsed_ebur128_3 @ 0x1] Summary:

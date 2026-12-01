@@ -2,9 +2,10 @@
 """Transcripts: word normalisation, the transcribe job, and storing what the worker uploads.
 
 A transcribe job runs where the footage is (a GPU worker picked by the picker, or a CPU worker
-when no GPU worker could run it). The job writes word-timed JSON (workers/gpu/jobs/transcribe.py)
-and the worker uploads it to /api/assets/{id}/transcript. Only that JSON reaches the dev server,
-behind the free-disk floor; audio and footage never do.
+when no GPU worker could run it). The job writes word-timed JSON
+(host/spectracut_host/worker/jobs/transcribe.py) and the worker uploads it to
+/api/assets/{id}/transcript. Only that JSON reaches the dev server, behind the free-disk floor;
+audio and footage never do.
 """
 
 from __future__ import annotations

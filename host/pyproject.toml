@@ -10,6 +10,9 @@ dependencies = [
 
 [project.scripts]
 spectracut-host = "spectracut_host.agent:main"
+spectracut-gpu-worker = "spectracut_host.worker.gpu:main"
+spectracut-footage-watcher = "spectracut_host.worker.watcher:main"
+spectracut-worker-probe = "spectracut_host.worker.probe:main"
 
 [tool.uv.sources]
 spectracut = { workspace = true }

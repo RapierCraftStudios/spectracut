@@ -6,7 +6,8 @@ Audio arrives as PCM16 little-endian mono at 16 kHz. `feed` returns only newly c
 - `FasterWhisperStreamingAsr` re-transcribes a short rolling buffer every hop and commits the words
   two consecutive hypotheses agree on, then trims the buffer at the last committed word. It runs
   on the dev server's CPU (int8). faster-whisper is imported only when this engine is built, the
-  same way the GPU transcribe job does it (workers/gpu/jobs/transcribe.py). Install it on the host
+  same way the GPU transcribe job does it
+  (host/spectracut_host/worker/jobs/transcribe.py). Install it on the host
   (`uv pip install faster-whisper`); without it the engine raises `AsrUnavailable`.
 - `ReadAlongMockAsr` needs no model: it "reads" the script aloud at a fixed rate of audio, so dev
   and CI exercise the real WebSocket and aligner path.

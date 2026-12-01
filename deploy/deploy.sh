@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Pull-based deploy for one Reelwright environment on the dev server (see docs/setup/deploy.md).
+# Pull-based deploy for one SpectraCut environment on the dev server (see docs/setup/deploy.md).
 #
 #   deploy.sh prod|staging   free-disk check, fast-forward, build, migrate, restart, health-check;
 #                            on any failure after the fetch, roll back to the previous commit and DB.
@@ -10,20 +10,20 @@
 #   deploy.sh check-tailnet  post-deploy check: 8480/8481 listen only on the Tailscale IP, loopback is
 #                            refused and Funnel is off.
 #
-# Knobs (env): REELWRIGHT_DEPLOY_ROOT (checkouts, default ~/reelwright/<env>),
-# REELWRIGHT_DATA_ROOT (DB + lock, default ~/.local/share/reelwright/<env>),
-# REELWRIGHT_DEPLOY_MIN_FREE_GB (default 10), REELWRIGHT_HEALTH_URL (default the Tailscale IP + port),
-# REELWRIGHT_HEALTH_TIMEOUT seconds (default 60), REELWRIGHT_HEALTH_INTERVAL seconds (default 2).
+# Knobs (env): SPECTRACUT_DEPLOY_ROOT (checkouts, default ~/spectracut/<env>),
+# SPECTRACUT_DATA_ROOT (DB + lock, default ~/.local/share/spectracut/<env>),
+# SPECTRACUT_DEPLOY_MIN_FREE_GB (default 10), SPECTRACUT_HEALTH_URL (default the Tailscale IP + port),
+# SPECTRACUT_HEALTH_TIMEOUT seconds (default 60), SPECTRACUT_HEALTH_INTERVAL seconds (default 2).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # The post-deploy probe runs with a minimal env: fall back to the passwd home when HOME is unset.
 HOME="${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}"
-root="${REELWRIGHT_DEPLOY_ROOT:-$HOME/reelwright}"
-data_root="${REELWRIGHT_DATA_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/reelwright}"
-min_free_gb="${REELWRIGHT_DEPLOY_MIN_FREE_GB:-10}"
-health_timeout="${REELWRIGHT_HEALTH_TIMEOUT:-60}"
-health_interval="${REELWRIGHT_HEALTH_INTERVAL:-2}"
+root="${SPECTRACUT_DEPLOY_ROOT:-$HOME/spectracut}"
+data_root="${SPECTRACUT_DATA_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/spectracut}"
+min_free_gb="${SPECTRACUT_DEPLOY_MIN_FREE_GB:-10}"
+health_timeout="${SPECTRACUT_HEALTH_TIMEOUT:-60}"
+health_interval="${SPECTRACUT_HEALTH_INTERVAL:-2}"
 env_name=""
 
 log() { printf 'deploy[%s]: %s\n' "${env_name:-serve}" "$*" >&2; }
@@ -42,7 +42,7 @@ tailscale_ip() {
 # Abort before touching anything when the disk holding the checkout has less than min_free_gb free.
 check_disk() {
   local path="$1" avail_kb need_kb
-  [[ "$min_free_gb" =~ ^[0-9]+$ ]] || die "REELWRIGHT_DEPLOY_MIN_FREE_GB must be a whole number"
+  [[ "$min_free_gb" =~ ^[0-9]+$ ]] || die "SPECTRACUT_DEPLOY_MIN_FREE_GB must be a whole number"
   avail_kb="$(df -Pk "$path" | awk 'NR == 2 { print $4 }')"
   [[ "$avail_kb" =~ ^[0-9]+$ ]] || die "cannot read free disk space for $path"
   need_kb=$((min_free_gb * 1024 * 1024))
@@ -56,18 +56,18 @@ build() {
   (cd "$dir" &&
     uv sync --locked --quiet &&
     pnpm install --frozen-lockfile --silent &&
-    pnpm --filter @reelwright/web build)
+    pnpm --filter @spectracut/web build)
 }
 
-migrate() { (cd "$dir" && uv run --locked rw migrate); }
+migrate() { (cd "$dir" && uv run --locked spectracut migrate); }
 
 restart() {
-  systemctl --user restart "reelwright-api@${env_name}.service" \
-    "reelwright-scheduler@${env_name}.service"
+  systemctl --user restart "spectracut-api@${env_name}.service" \
+    "spectracut-scheduler@${env_name}.service"
 }
 
 healthy() {
-  local url="${REELWRIGHT_HEALTH_URL:-}" deadline
+  local url="${SPECTRACUT_HEALTH_URL:-}" deadline
   [[ -n "$url" ]] || url="http://$(tailscale_ip):${port}/healthz"
   deadline=$((SECONDS + health_timeout))
   while true; do
@@ -106,8 +106,8 @@ load_env() {
   [[ -f "$envfile" ]] || die "no env file $envfile"
   # shellcheck source=/dev/null
   . "$envfile"
-  branch="${REELWRIGHT_BRANCH:?REELWRIGHT_BRANCH unset in $envfile}"
-  port="${REELWRIGHT_PORT:?REELWRIGHT_PORT unset in $envfile}"
+  branch="${SPECTRACUT_BRANCH:?SPECTRACUT_BRANCH unset in $envfile}"
+  port="${SPECTRACUT_PORT:?SPECTRACUT_PORT unset in $envfile}"
   dir="$root/$env_name"
   [[ -d "$dir/.git" ]] || die "no checkout at $dir (see docs/setup/deploy.md)"
 }
@@ -134,9 +134,9 @@ deploy_env() {
   fi
   log "deploying $branch ${prev:0:12} -> ${target:0:12}"
 
-  db="$data/reelwright.sqlite"
+  db="$data/spectracut.sqlite"
   backup="$db.pre-deploy"
-  export REELWRIGHT_DB_URL="sqlite:///$db"
+  export SPECTRACUT_DB_URL="sqlite:///$db"
   if [[ -f "$db" ]]; then
     cp -p "$db" "$backup"
   elif [[ -f "$backup" ]]; then

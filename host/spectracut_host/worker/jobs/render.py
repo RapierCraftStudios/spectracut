@@ -6,7 +6,7 @@ Run by the worker agent (spectracut.render.worker, render executors) under its r
 does not fit on a Windows command line. ffmpeg reads the filter graph from a script file
 for the same reason.
 
-    python workers/gpu/jobs/render.py --spec rw-render-7.json --encoder h264_nvenc
+    python -m spectracut_host.worker.jobs.render --spec rw-render-7.json --encoder h264_nvenc
 
 Segment spec: {"mode": "segment", "otio", "start_frame", "end_frame", "output"} gives a .mov with
 H.264 video and PCM audio. QuickTime keeps the exact 1/fps timescale; Matroska rounds timestamps

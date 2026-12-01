@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SpectraCut API + dashboard for one environment (%i = prod | staging), bound only to the Tailscale IP.
+[Unit]
+Description=SpectraCut API (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/spectracut/%i
+EnvironmentFile=%h/spectracut/%i/deploy/env/%i.env
+EnvironmentFile=-%h/.config/spectracut/secrets.env
+Environment=SPECTRACUT_DB_URL=sqlite:///%h/.local/share/spectracut/%i/spectracut.sqlite
+# Bind the tailnet address only, so the instance is unreachable from outside the tailnet.
+# Exits (and is restarted) until tailscaled has an IPv4 address.
+ExecStart=/bin/sh -c 'ip=$$(tailscale ip -4 | head -n1); [ -n "$$ip" ] || { echo "no Tailscale IPv4" >&2; exit 1; }; exec %h/spectracut/%i/.venv/bin/spectracut serve --host "$$ip" --port "$$SPECTRACUT_PORT"'
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
