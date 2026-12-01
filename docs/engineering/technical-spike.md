@@ -27,7 +27,7 @@ It grows out of the AlterLab launch-trailer pipeline (RapierCraftStudios/AlterLa
 
 ## Merged scope: one agent-native studio
 
-> Merged 2026-12-01 (issue #419). The Reelwright spike (`imports/reelwright/docs/engineering/technical-spike.md`, issue #375) is superseded by this document. The Reelwright name is retired: its engine is now SpectraCut's content layer.
+> Merged 2026-12-01 (issue #419). The spike of the retired content engine (issue #375) is superseded by this document. Its name is retired (see the [migration note](../setup/migrating-from-reelwright.md)): its engine is now SpectraCut's content layer.
 
 SpectraCut is **one agent-native studio**: essentially an agent-native DaVinci Resolve plus a content engine. Three jobs share one data model, one tool surface and one quality bar:
 - **Make:** research, script, storyboard, CGI and Blender production, live-UI capture, creator footage and gameplay VODs.
@@ -36,9 +36,9 @@ SpectraCut is **one agent-native studio**: essentially an agent-native DaVinci R
 
 The first content project is **ISD** (Indian Spearhead Division, an Arma 3 MilSim unit): about 209 mission live-stream VODs (about 400 h) turned into Shorts and recaps, posted across platforms, with recruitment and audience growth as goals. ISD is the test bed that makes the whole engine multi-project. Sections added or changed by the merge: Data model (content projects), Agent-native editor, Hybrid Resolve, No-slop quality bar, Sources, Compute, Guardrails, Credentials and Milestone plan.
 
-**Rationale**: the two spikes described overlapping engines (both own an OTIO edit, a render queue, a GPU picker and a QA gate) with different data models, stacks and milestone plans. Running both would mean two schemas and two review paths for the same footage. Rejected: keeping the retired Reelwright name as a separate product that calls SpectraCut, because every content step (cut, grade, mix, captions) is a SpectraCut stage and the learning loop needs edits and metrics in one model.
+**Rationale**: the two spikes described overlapping engines (both own an OTIO edit, a render queue, a GPU picker and a QA gate) with different data models, stacks and milestone plans. Running both would mean two schemas and two review paths for the same footage. Rejected: keeping the retired content engine as a separate product that calls SpectraCut, because every content step (cut, grade, mix, captions) is a SpectraCut stage and the learning loop needs edits and metrics in one model.
 
-**History of moved files.** Issue #374 imported the retired Reelwright code under `imports/reelwright/` by merge, and later folds (#424, #425, #427, #428) move it with `git mv`. Moved-file history is checked with `git log --follow -c <path>`, which reaches the "import Reelwright" commit. This supersedes the plain `git log --follow` check, which stops at the merge and returns nothing. Held children #425, #427 and #428 are unchanged by this.
+**History of moved files.** Issue #374 imported the retired content engine's code under `imports/` by merge, and later folds (#424, #425, #427, #428) move it with `git mv`; #428 removed `imports/`. Moved-file history is checked with `git log --follow -c <path>`, which reaches the #374 import commit. This supersedes the plain `git log --follow` check, which stops at the merge and returns nothing. Held children #425, #427 and #428 are unchanged by this.
 
 **Rationale**: a merge import keeps full history but plain `--follow` does not cross it; `-c` shows the merge diff and reaches the pre-merge commits (255 entries for `apps/web/package.json`). Rejected: rewriting the import as a squash or filtered rebase, which would drop or rewrite the imported commits.
 
@@ -288,9 +288,9 @@ One hierarchy, from brand down to the metrics that flow back up:
 
 Tenancy: a Workspace holds many Projects; local mode has one workspace. Retention: proxies are deleted 30 days after publish; transcripts, edits and metrics are kept for good because they are the learning data.
 
-**Migration from the Reelwright model.** Existing Reelwright rows map onto the merged model, and Alembic migrations (made with the generator) carry them over:
+**Migration from the retired content engine.** Existing rows of the retired content engine ([migration note](../setup/migrating-from-reelwright.md)) map onto the merged model, and Alembic migrations (made with the generator) carry them over:
 
-| Reelwright (retired name) | Merged model |
+| Retired content engine | Merged model |
 |---|---|
 | Project (one video) | Video under a default content Project (the creator's channel) |
 | Script, Beat, Cue | Script, Beat, Cue on the Video (unchanged) |
@@ -300,7 +300,7 @@ Tenancy: a Workspace holds many Projects; local mode has one workspace. Retentio
 | Publication, Metric, BeatInsight, Comment | Publication, Metric, BeatInsight, Comment, now scoped by Project |
 | Sponsor and Affiliate | records on the Project |
 
-Reelwright M1 databases keep working: the migration chain under `db/migrations` keeps its revision ids, and the old `REELWRIGHT_*` settings and database path are still read, through `db/legacy.py` only (`SPECTRACUT_*` wins).
+Its M1 databases keep working: the migration chain under `db/migrations` keeps its revision ids, and the old settings prefix and database path are still read, through `db/legacy.py` only (`SPECTRACUT_*` wins).
 
 Steps: create one Project per existing channel, set `project_id` on every Video, Source, Publication, Comment and Metric, then drop the single-tenant assumptions. The migration is reversible until the old tables are dropped in a later release.
 
@@ -902,7 +902,7 @@ All GPU work (Blender renders, previews, NVENC, local models, ASR, reframing) go
 
 ### One ordered plan (merged)
 
-SpectraCut M2–M5, the Content milestones (formerly Reelwright M1–M4) and the ISD gameplay test bed form one sequence. ISD is the first content project.
+SpectraCut M2–M5, the Content milestones (formerly the retired content engine's M1–M4) and the ISD gameplay test bed form one sequence. ISD is the first content project.
 
 | Order | Milestone | Scope |
 |---|---|---|

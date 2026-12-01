@@ -87,7 +87,7 @@ def test_control_plane_does_not_import_blender() -> None:
     assert result.returncode == 0, result.stderr
 
 
-MOVED_FROM_REELWRIGHT = [
+MOVED_INTO_SPECTRACUT = [
     "providers/registry.py",
     "providers/service_mocks.py",
     "edit/align.py",
@@ -134,30 +134,17 @@ MOVED_FROM_REELWRIGHT = [
 ]
 
 
-@pytest.mark.parametrize("rel", MOVED_FROM_REELWRIGHT)
-def test_moved_reelwright_module_is_in_spectracut_without_the_old_name(rel: str) -> None:
-    path = ROOT / "src" / "spectracut" / rel
-    assert path.is_file()
-    assert "reelwright" not in path.read_text().lower()
+@pytest.mark.parametrize("rel", MOVED_INTO_SPECTRACUT)
+def test_moved_module_is_in_spectracut(rel: str) -> None:
+    assert (ROOT / "src" / "spectracut" / rel).is_file()
 
 
-# Old path under the import tree for each moved module, where the name changed.
-RENAMED_ON_MOVE = {
-    "providers/service_mocks.py": "providers/mocks.py",
-    "qa/render_qa.py": "render/qa.py",
-    "cli/content.py": "cli/main.py",
-    "distribution/publish_queue.py": "publish/queue.py",
-    "distribution/chapters.py": "publish/chapters.py",
-    "distribution/youtube.py": "publish/youtube.py",
-    "writer/script_writer.py": "script/writer.py",
-}
-
-
-@pytest.mark.parametrize("rel", MOVED_FROM_REELWRIGHT)
+@pytest.mark.parametrize("rel", MOVED_INTO_SPECTRACUT)
 def test_moved_module_left_no_copy_in_the_import_tree(rel: str) -> None:
-    # git mv, not a copy: the old path is gone, so history follows the one file.
-    old = ROOT / "imports" / "reelwright" / "src" / "reelwright" / RENAMED_ON_MOVE.get(rel, rel)
-    assert not old.exists(), f"{old} still exists next to src/spectracut/{rel}"
+    # git mv, not a copy: the module is in src/spectracut and the whole import tree is gone (#428),
+    # so history follows the one file.
+    assert (ROOT / "src" / "spectracut" / rel).is_file()
+    assert not (ROOT / "imports").exists(), "imports/ still exists"
 
 
 def test_migrations_and_prompts_moved_with_their_modules() -> None:
@@ -167,12 +154,4 @@ def test_migrations_and_prompts_moved_with_their_modules() -> None:
     assert (base / "writer" / "prompts" / "system.md").is_file()
     assert (base / "writer" / "voice_profile.md").is_file()
     assert (ROOT / "alembic.ini").is_file()
-    assert not list((ROOT / "imports" / "reelwright" / "src").rglob("*.py"))
-
-
-def test_old_name_only_in_the_legacy_module() -> None:
-    legacy = ROOT / "src" / "spectracut" / "db" / "legacy.py"
-    for rel in ("api", "cli", "db", "ingest", "prompter", "distribution", "writer"):
-        for path in (ROOT / "src" / "spectracut" / rel).rglob("*.py"):
-            if path != legacy and "migrations" not in path.parts:
-                assert "reelwright" not in path.read_text().lower(), path
+    assert not (ROOT / "imports").exists()

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Journey: a finished render's draft waits in /approvals; keyboard-only approve uploads it (mock YouTube) and the
 // card lands in Live with the remote id; a scheduled one lands in Scheduled; then the queue is empty. Also the
-// 360/768/1280 layouts and both colour schemes. Real stack: `rw serve` + the built bundle, seeded via page.request.
+// 360/768/1280 layouts and both colour schemes. Real stack: `spectracut serve` + the built bundle, seeded via page.request.
 import { execFileSync } from "node:child_process";
 
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";

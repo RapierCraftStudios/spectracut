@@ -1,7 +1,7 @@
 # Script format
 
-A Reelwright script is one markdown file per video. It is the source of truth: takes, edits, clips and
-metrics all point back to its beats (spike § Data model). The parser lives in `src/reelwright/script/` and
+A SpectraCut script is one markdown file per video. It is the source of truth: takes, edits, clips and
+metrics all point back to its beats (spike § Data model). The parser lives in `src/spectracut/script/` and
 is the only implementation of this grammar; the dashboard editor highlights through
 `POST /api/projects/:id/script/parse`.
 

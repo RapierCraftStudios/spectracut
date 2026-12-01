@@ -123,7 +123,7 @@ def test_each_spoken_line_is_one_unit() -> None:
 
 
 def test_docs_example_parses() -> None:
-    doc = (ROOT / "imports" / "reelwright" / "docs" / "script-format.md").read_text()
+    doc = (ROOT / "docs" / "script-format.md").read_text()
     match = re.search(r"```markdown\n(.*?)```", doc, re.DOTALL)
     assert match is not None
     result = parse(match.group(1))

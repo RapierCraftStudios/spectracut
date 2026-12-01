@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Journey: write a script in the editor on the real stack (rw serve + built web bundle), see beat/cue
+// Journey: write a script in the editor on the real stack (spectracut serve + built web bundle), see beat/cue
 // highlights and an inline parse error, save, reload, lock; check breakpoints and both colour schemes.
 import { type Page, expect, test } from "@playwright/test";
 

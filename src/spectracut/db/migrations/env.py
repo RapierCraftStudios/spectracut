@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Alembic environment: SQLModel metadata, URL from REELWRIGHT_DB_URL."""
+"""Alembic environment: SQLModel metadata, URL from SPECTRACUT_DB_URL (see db/legacy.py)."""
 
 from __future__ import annotations
 
