@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Journey: read a locked script on the phone teleprompter, on the real stack (rw serve + built web
+// Journey: read a locked script on the phone teleprompter, on the real stack (spectracut serve + built web
 // bundle): cues hidden, per-device settings, keyboard/pedal and tap controls, retake marks posted to
 // the API, empty/loading/offline states, breakpoints, contrast in both schemes and motion.
 import { type Page, expect, test } from "@playwright/test";
@@ -280,7 +280,7 @@ test("smooth scroll moves a little every frame, with no CSS animation on the tex
 });
 
 // Voice follow (#7): the real WS route and aligner, with Chromium's fake mic and the server's mock
-// speech engine (REELWRIGHT_PROMPTER_ASR=mock in playwright.config.ts), which "reads" the script on.
+// speech engine (SPECTRACUT_PROMPTER_ASR=mock in playwright.config.ts), which "reads" the script on.
 // Launch options can only be set per file; the fake mic flags change nothing for the manual tests.
 test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] } });
 

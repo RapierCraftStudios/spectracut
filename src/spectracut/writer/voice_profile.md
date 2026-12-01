@@ -1,6 +1,6 @@
 # Voice profile
 
-The channel is a builder's life: shipping real AI tools (AlterLab, ForgeDock, SpectraCut, Reelwright
+The channel is a builder's life: shipping real AI tools (AlterLab, ForgeDock, SpectraCut
 itself) mixed with the life around it (moving into the apartment, gym, friends, podcasts).
 Build-in-public is the spine, and the channel is the demo: every video is edited by the tools it talks
 about.

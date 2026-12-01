@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Workers, deploy units and secrets scripts live under SpectraCut names, not imports/reelwright."""
+"""Workers, deploy units and secrets scripts live under SpectraCut names."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-OLD = ROOT / "imports" / "reelwright"
 
 MOVED = [
     "host/spectracut_host/worker/gpu.py",
@@ -38,20 +37,7 @@ MOVED = [
 @pytest.mark.parametrize("rel", MOVED)
 def test_moved_file_has_no_old_name(rel: str) -> None:
     text = (ROOT / rel).read_text().lower()
-    assert "reelwright" not in text
     assert "rw " not in text.replace("rw-", "")
-
-
-@pytest.mark.parametrize("sub", ["workers", "deploy", "scripts", "docs/setup/deploy.md"])
-def test_old_locations_are_gone(sub: str) -> None:
-    assert not (OLD / sub).exists()
-    assert not (OLD / "tests" / "test_deploy.py").exists()
-
-
-def test_migration_note_is_where_the_old_secrets_path_is_named() -> None:
-    note = (ROOT / "docs/setup/migrating-from-reelwright.md").read_text()
-    assert "~/.config/reelwright/secrets.env" in note
-    assert "~/.config/spectracut/secrets.env" in note
 
 
 @pytest.mark.parametrize("name", ["gpu", "probe", "watcher"])

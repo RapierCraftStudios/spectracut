@@ -31,7 +31,7 @@ TERMS = [
     "heartbeat picker",
     "ISD",
     "Content M1",
-    "Migration from the Reelwright model",
+    "Migration from the retired content engine",
 ]
 
 
@@ -45,11 +45,9 @@ def test_term_present(term: str) -> None:
     assert term in TEXT
 
 
-def test_reelwright_only_as_retired_or_migration_reference() -> None:
-    allowed = ("imports/reelwright", "formerly", "retired", "superseded", "migrat", "origin")
-    for line in TEXT.splitlines():
-        if "reelwright" in line.lower():
-            assert any(a in line.lower() for a in allowed), line
+def test_retired_engine_points_to_the_migration_note() -> None:
+    assert "../setup/migrating-from-reelwright.md" in TEXT
+    assert "superseded by this document" in TEXT
 
 
 @pytest.mark.parametrize("stage", ["Edit", "Colour", "Audio", "Motion and comp", "Deliver"])

@@ -28,5 +28,20 @@
     "run": "gh run view \"$(gh run list -R RapierCraftStudios/SpectraCut -b milestone/m1-foundation-the-studios-skeleton -w CI -L 1 --json databaseId -q '.[0].databaseId')\" -R RapierCraftStudios/SpectraCut --json jobs -q '.jobs[] | select(.name==\"python\") | .conclusion'",
     "pass": "/^success$/m",
     "timeout": 60
+  },
+  "r3-voice-manual-switch-on-phone": {
+    "run": "npm ci && npm run build -w @spectracut/web && npx playwright test -c apps/web/playwright.config.ts apps/web/e2e/prompter.spec.ts -g 'voice follow' --workers=1",
+    "pass": "exit 0",
+    "timeout": 600
+  },
+  "deploy-push-live-within-5min": {
+    "run": "bash deploy/deploy.sh check-live staging && bash deploy/deploy.sh check-live prod",
+    "pass": "exit 0",
+    "timeout": 120
+  },
+  "deploy-tailnet-only-refusal": {
+    "run": "bash deploy/deploy.sh check-tailnet",
+    "pass": "exit 0",
+    "timeout": 60
   }
 }
