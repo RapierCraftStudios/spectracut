@@ -15,15 +15,14 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlmodel import Session, col, select
-
-from reelwright.db.models import (
+from spectracut.db.models import (
     Approval,
     FieldDiff,
     Publication,
     PublicationStatus,
     Render,
 )
+from sqlmodel import Session, col, select
 
 DIFF_FIELDS = (
     "title",

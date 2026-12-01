@@ -10,11 +10,11 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from spectracut.edit.build import edit_to_otio_json
+from spectracut.providers.registry import CREDENTIALS, Service
+from spectracut.providers.service_mocks import MockYouTube
 
 from reelwright.api.publish import get_youtube
-from reelwright.edit.build import edit_to_otio_json
-from reelwright.providers.mocks import MockYouTube
-from reelwright.providers.registry import CREDENTIALS, Service
 
 from .fixtures import beat_edit
 

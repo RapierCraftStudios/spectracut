@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Edit timeline model, OpenTimelineIO import/export and conform.
+"""Edit timeline model, OpenTimelineIO import/export, conform and the script-aligned rough cut.
 
 The public names are resolved lazily from their defining modules, so each name
 has exactly one definition site and importing the package stays cheap.
@@ -26,6 +26,20 @@ _EXPORTS: dict[str, str] = {
     "Transition": "timeline",
     "find_shot": "conform",
     "replace_shot": "conform",
+    "AlignLine": "align",
+    "Attempt": "align",
+    "align_script": "align",
+    "script_lines": "align",
+    "CutLine": "build",
+    "build_edit": "build",
+    "edit_to_otio_json": "build",
+    "Span": "cutter",
+    "cut_take": "cutter",
+    "RetakeMark": "takes",
+    "Scores": "takes",
+    "Take": "takes",
+    "pick_best_takes": "takes",
+    "score_attempts": "takes",
     "from_otio": "otio_io",
     "read_otio": "otio_io",
     "to_otio": "otio_io",

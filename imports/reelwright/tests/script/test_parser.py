@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from reelwright.script import CUE_TYPES, CueType, parse, render
+from spectracut.script import CUE_TYPES, CueType, parse, render
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "every-cue.md"

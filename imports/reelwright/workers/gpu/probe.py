@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from reelwright.render.probe import probe
+from spectracut.render.probe import probe
 
 
 def main() -> None:

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """QA job: pre-publish media QA of a final render, written as a JSON report.
 
-Run by the worker agent (reelwright.render.worker, qa executors) under its resource policy. The
+Run by the worker agent (spectracut.render.worker, qa executors) under its resource policy. The
 agent then uploads the report to ``/api/projects/{id}/renders/{rid}/qa``.
 
     python workers/gpu/jobs/qa.py --input D:/out/final.mp4 --output rw-render-qa-7.json
@@ -17,8 +17,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from reelwright.audio.loudness import Capture, capture_stderr
-from reelwright.render.qa import QAFailed, run_qa
+from spectracut.audio.loudness import Capture, capture_stderr
+from spectracut.qa.render_qa import QAFailed, run_qa
 
 
 def main(argv: Sequence[str] | None = None, capture: Capture = capture_stderr) -> int:

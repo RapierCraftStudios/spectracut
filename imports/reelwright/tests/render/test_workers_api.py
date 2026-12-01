@@ -3,13 +3,13 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from spectracut.db.models import WorkerHeartbeat
+from spectracut.render.registry import record_heartbeat, utcnow
 from sqlmodel import Session
 from typer.testing import CliRunner
 
 from reelwright.cli.main import app
-from reelwright.db.models import WorkerHeartbeat
 from reelwright.db.session import get_engine
-from reelwright.render.registry import record_heartbeat, utcnow
 
 runner = CliRunner()
 
@@ -64,7 +64,7 @@ def test_next_is_204_when_queue_empty(client: TestClient) -> None:
 def test_worker_token_enforced_when_set(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("REELWRIGHT_WORKER_TOKEN", "t0ken-for-test")
+    monkeypatch.setenv("SPECTRACUT_WORKER_TOKEN", "t0ken-for-test")
     assert client.post("/api/workers/heartbeat", json=HB).status_code == 401
     bad = {"Authorization": "Bearer wrong"}
     assert client.post("/api/workers/heartbeat", json=HB, headers=bad).status_code == 401

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-from reelwright.script.format import Script
+from spectracut.script.format import Script
 
 WORD_RE = re.compile(r"[a-z0-9]+(?:'[a-z0-9]+)*")
 ADLIB_RE = re.compile(r"\{[^{}]*\}")

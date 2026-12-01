@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from spectracut.script import parse
 
 from reelwright.prompter.align import Position, ScriptAligner, SpokenLine, normalize, spoken_lines
-from reelwright.script import parse
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

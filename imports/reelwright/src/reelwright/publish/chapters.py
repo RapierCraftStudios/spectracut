@@ -2,7 +2,7 @@
 """YouTube chapters from the beat start times in the final edit.
 
 The rough cut puts a marker named ``"{beat_slug}:{line_no}"`` at the record frame where each
-script line starts (``reelwright.edit.build``). A beat starts at its first marker. YouTube only
+script line starts (``spectracut.edit.build``). A beat starts at its first marker. YouTube only
 shows chapters when the first one is at 0:00, there are at least three, and each lasts at least
 ten seconds, so anything else yields no chapters at all.
 """

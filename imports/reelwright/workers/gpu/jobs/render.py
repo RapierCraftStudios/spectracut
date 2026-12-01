@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Render job: one segment of an Edit, or the concat of finished segments, written by ffmpeg.
 
-Run by the worker agent (reelwright.render.worker, render executors) under its resource policy
+Run by the worker agent (spectracut.render.worker, render executors) under its resource policy
 (low priority, RAM cap). The job payload arrives as a JSON spec file because a long rough cut
 does not fit on a Windows command line. ffmpeg reads the filter graph from a script file
 for the same reason.
@@ -14,7 +14,7 @@ to milliseconds, which jitters the frame spacing across a seam at 30000/1001. Co
 {"mode": "concat", "segments": [...], "output"} gives an .mp4 with the video stream-copied and AAC
 audio, and deletes the segments once it is written. With ``"master": true`` the joined audio is
 mastered on the way: a loudness analysis pass first, then voice cleanup and a linear gain to
--14 LUFS / -1 dBTP in the concat itself (reelwright.audio).
+-14 LUFS / -1 dBTP in the concat itself (spectracut.audio).
 Every output is written to ``<output>.part`` first and then moved into place.
 """
 
@@ -30,16 +30,16 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from reelwright.audio.cleanup import voice_chain
-from reelwright.audio.loudness import Capture, analysis_argv, normalize_filter, parse_loudnorm_json
-from reelwright.render.graph import (
+from spectracut.audio.cleanup import voice_chain
+from spectracut.audio.loudness import Capture, analysis_argv, normalize_filter, parse_loudnorm_json
+from spectracut.render.graph import (
     CPU_ENCODER,
     GPU_ENCODER,
     build_render,
     concat_command,
     concat_list,
 )
-from reelwright.render.split import parse_otio
+from spectracut.render.split import parse_otio
 
 Run = Callable[[list[str]], int]
 

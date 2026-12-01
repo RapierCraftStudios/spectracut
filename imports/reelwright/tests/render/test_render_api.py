@@ -10,8 +10,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from spectracut.edit import Clip, Edit, FrameRate, Track
-
-from reelwright.edit.build import edit_to_otio_json
+from spectracut.edit.build import edit_to_otio_json
 
 EDIT = Edit(
     id="e1",
@@ -179,7 +178,7 @@ def test_qa_upload_needs_the_worker_token(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pid, rid = new_render(client)
-    monkeypatch.setenv("REELWRIGHT_WORKER_TOKEN", "t0ken-for-test")
+    monkeypatch.setenv("SPECTRACUT_WORKER_TOKEN", "t0ken-for-test")
     url = f"/api/projects/{pid}/renders/{rid}/qa"
     assert client.put(url, json=PASSING).status_code == 401
     assert client.put(f"/api/projects/{pid}/renders/{rid}/preview", content=b"x").status_code == 401

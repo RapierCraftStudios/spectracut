@@ -168,7 +168,7 @@ def test_manifest_carries_metadata_only_and_the_bearer_token(
         "duration_s",
     }
 
-    monkeypatch.setenv("REELWRIGHT_WORKER_TOKEN", "from-env")
+    monkeypatch.setenv("SPECTRACUT_WORKER_TOKEN", "from-env")
     assert (
         make_client("https://devbox.example.ts.net").headers["Authorization"] == "Bearer from-env"
     )

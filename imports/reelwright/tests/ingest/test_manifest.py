@@ -4,13 +4,13 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from spectracut.db.models import AssetKind
+from spectracut.render import queue
+from spectracut.render.registry import utcnow
 from sqlmodel import Session
 
-from reelwright.db.models import AssetKind
 from reelwright.db.session import get_engine
 from reelwright.ingest.manifest import classify_kind
-from reelwright.render import queue
-from reelwright.render.registry import utcnow
 
 DJI = "D:\\DJI\\DCIM\\100MEDIA\\DJI_0001.MP4"
 SUM = hashlib.sha256(b"dji-0001").hexdigest()
@@ -73,7 +73,7 @@ def test_audio_gets_no_proxy_job(client: TestClient) -> None:
 def test_manifest_needs_worker_token_when_set(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("REELWRIGHT_WORKER_TOKEN", "t0ken-for-test")
+    monkeypatch.setenv("SPECTRACUT_WORKER_TOKEN", "t0ken-for-test")
     assert client.post("/api/assets/manifest", json={"entries": [ENTRY]}).status_code == 401
     good = {"Authorization": "Bearer t0ken-for-test"}
     r = client.post("/api/assets/manifest", json={"entries": [ENTRY]}, headers=good)

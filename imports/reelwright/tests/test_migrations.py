@@ -2,10 +2,10 @@
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from spectracut.db import models  # noqa: F401
 from sqlalchemy import inspect
 from sqlmodel import SQLModel
 
-from reelwright.db import models  # noqa: F401
 from reelwright.db.session import alembic_config, get_engine, migrate
 
 

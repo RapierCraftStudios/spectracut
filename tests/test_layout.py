@@ -34,6 +34,10 @@ CORE_MODULES = [
     "providers/local",
     "api",
     "cloud",
+    "render",
+    "captions",
+    "db",
+    "script",
 ]
 
 LAYOUT_PATHS = [
@@ -79,3 +83,49 @@ def test_control_plane_does_not_import_blender() -> None:
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+MOVED_FROM_REELWRIGHT = [
+    "providers/registry.py",
+    "providers/service_mocks.py",
+    "edit/align.py",
+    "edit/build.py",
+    "edit/cutter.py",
+    "edit/takes.py",
+    "render/graph.py",
+    "render/picker.py",
+    "render/probe.py",
+    "render/queue.py",
+    "render/registry.py",
+    "render/split.py",
+    "render/worker.py",
+    "qa/render_qa.py",
+    "audio/loudness.py",
+    "audio/cleanup.py",
+    "captions/build.py",
+    "captions/style.py",
+    "db/models.py",
+    "script/format.py",
+    "script/parser.py",
+]
+
+
+@pytest.mark.parametrize("rel", MOVED_FROM_REELWRIGHT)
+def test_moved_reelwright_module_is_in_spectracut_without_the_old_name(rel: str) -> None:
+    path = ROOT / "src" / "spectracut" / rel
+    assert path.is_file()
+    assert "reelwright" not in path.read_text().lower()
+
+
+# Old path under the import tree for each moved module, where the name changed.
+RENAMED_ON_MOVE = {
+    "providers/service_mocks.py": "providers/mocks.py",
+    "qa/render_qa.py": "render/qa.py",
+}
+
+
+@pytest.mark.parametrize("rel", MOVED_FROM_REELWRIGHT)
+def test_moved_module_left_no_copy_in_the_import_tree(rel: str) -> None:
+    # git mv, not a copy: the old path is gone, so history follows the one file.
+    old = ROOT / "imports" / "reelwright" / "src" / "reelwright" / RENAMED_ON_MOVE.get(rel, rel)
+    assert not old.exists(), f"{old} still exists next to src/spectracut/{rel}"

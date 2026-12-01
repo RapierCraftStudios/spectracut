@@ -182,6 +182,10 @@ spectracut/
     providers/                   # pluggable providers (+ mocks): tts, sfx, image, vision, storage
     api/                         # FastAPI app (local + cloud)
     cloud/                       # tenancy, billing (Stripe), workers, quotas
+    render/                      # render graph and placement, GPU worker queue, picker, worker agent
+    captions/                    # caption cues and styles, SRT/VTT/ASS export
+    db/                          # SQLModel tables for projects, assets, transcripts, render jobs
+    script/                      # script markdown format and parser
   host/                          # spectracut-host (render host agent) + bpy runtime (runs inside Blender only)
     spectracut_host/
     bpy_runtime/

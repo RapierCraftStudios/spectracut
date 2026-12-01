@@ -14,10 +14,7 @@ from typing import Annotated
 import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import ValidationError
-from sqlmodel import Session, col, select
-
-from reelwright.api.workers import WorkerAuth
-from reelwright.db.models import (
+from spectracut.db.models import (
     Asset,
     AssetDetail,
     AssetManifest,
@@ -25,6 +22,9 @@ from reelwright.db.models import (
     Transcript,
     TranscriptUpload,
 )
+from sqlmodel import Session, col, select
+
+from reelwright.api.workers import WorkerAuth
 from reelwright.db.session import get_session
 from reelwright.ingest import manifest as manifest_mod
 from reelwright.ingest import proxy, transcript

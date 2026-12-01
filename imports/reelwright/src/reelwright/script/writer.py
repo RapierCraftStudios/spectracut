@@ -17,11 +17,10 @@ from typing import Any
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from spectracut.db.models import ProjectFormat
 from spectracut.providers.base import TextProvider
-
-from reelwright.db.models import ProjectFormat
-from reelwright.script.format import CUE_TYPES, ScriptError
-from reelwright.script.parser import ParseResult, parse
+from spectracut.script.format import CUE_TYPES, ScriptError
+from spectracut.script.parser import ParseResult, parse
 
 HOOK_COUNT = 3
 TITLE_COUNT = 5
@@ -143,20 +142,20 @@ def _fill(template: str, **values: str) -> str:
 
 
 def voice_profile() -> str:
-    return _resource("reelwright.script", "voice_profile.md")
+    return _resource("spectracut.script", "voice_profile.md")
 
 
 def system_prompt() -> str:
-    return _fill(_resource("reelwright.script.prompts", "system.md"), voice_profile=voice_profile())
+    return _fill(_resource("spectracut.script.prompts", "system.md"), voice_profile=voice_profile())
 
 
 def outline_prompt(topic: str, notes: str, fmt: ProjectFormat) -> str:
-    template = _resource("reelwright.script.prompts", "outline.md")
+    template = _resource("spectracut.script.prompts", "outline.md")
     return _fill(template, topic=topic, notes=notes or "(none)", format=fmt.value)
 
 
 def script_prompt(topic: str, notes: str, outline: Outline) -> str:
-    template = _resource("reelwright.script.prompts", "script.md")
+    template = _resource("spectracut.script.prompts", "script.md")
     outline_json = json.dumps(outline.model_dump(mode="json"), indent=2, ensure_ascii=False)
     return _fill(template, topic=topic, notes=notes or "(none)", outline_json=outline_json)
 

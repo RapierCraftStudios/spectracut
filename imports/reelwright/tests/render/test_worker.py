@@ -7,14 +7,11 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
-
-from reelwright.db.models import RenderJob
-from reelwright.db.session import get_engine
-from reelwright.providers.mocks import LocalCpuWorker
-from reelwright.render import queue
-from reelwright.render.queue import JobKind
-from reelwright.render.worker import (
+from spectracut.db.models import RenderJob
+from spectracut.providers.service_mocks import LocalCpuWorker
+from spectracut.render import queue
+from spectracut.render.queue import JobKind
+from spectracut.render.worker import (
     BELOW_NORMAL_PRIORITY_CLASS,
     CPU_EXECUTORS,
     GPU_EXECUTORS,
@@ -26,6 +23,9 @@ from reelwright.render.worker import (
     popen_kwargs,
     run_limited,
 )
+from sqlmodel import Session
+
+from reelwright.db.session import get_engine
 
 PAYLOAD = {"input": "in.mov", "output": "out.mp4"}
 

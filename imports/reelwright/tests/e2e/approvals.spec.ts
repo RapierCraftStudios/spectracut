@@ -18,7 +18,7 @@ const OTIO = execFileSync(
     "-c",
     [
       "from spectracut.edit import Clip, Edit, FrameRate, Marker, Track",
-      "from reelwright.edit.build import edit_to_otio_json",
+      "from spectracut.edit.build import edit_to_otio_json",
       "clip = Clip(id='c1', media_ref='D:/f/a.mp4', source_in=0, source_out=2700)",
       "marks = [Marker(name=n, frame=f) for n, f in [('hook:2', 0), ('problem:5', 900), ('outro:9', 1800)]]",
       "print(edit_to_otio_json(Edit(id='e', rate=FrameRate(numerator=30), tracks=[Track(id='v', items=[clip])], markers=marks)))",

@@ -10,12 +10,12 @@ from types import FrameType
 
 import typer
 import uvicorn
+from spectracut.render.picker import caps_of
+from spectracut.render.registry import live_workers, utcnow
 from sqlmodel import Session
 
 from reelwright.api.projects import list_projects
 from reelwright.db.session import get_engine, migrate
-from reelwright.render.picker import caps_of
-from reelwright.render.registry import live_workers, utcnow
 
 app = typer.Typer(help="Reelwright: AI-run creator studio.", no_args_is_help=True)
 projects_app = typer.Typer(help="Video projects.", no_args_is_help=True)
@@ -105,8 +105,8 @@ def worker_run(
     interval: float = typer.Option(5.0, help="Seconds between polls when idle."),
     mem_cap_mb: int | None = typer.Option(None, help="RAM cap per job process, in MB."),
 ) -> None:
-    """Heartbeat and pull jobs. The token comes from REELWRIGHT_WORKER_TOKEN."""
-    from reelwright.render.worker import Agent, ResourcePolicy
+    """Heartbeat and pull jobs. The token comes from SPECTRACUT_WORKER_TOKEN."""
+    from spectracut.render.worker import Agent, ResourcePolicy
 
     agent = Agent(server, name, cpu=cpu, policy=ResourcePolicy(nice=True, mem_cap_mb=mem_cap_mb))
     agent.run_forever(interval)
