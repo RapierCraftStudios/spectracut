@@ -4,7 +4,7 @@
 Run by the worker agent (spectracut.render.worker, qa executors) under its resource policy. The
 agent then uploads the report to ``/api/projects/{id}/renders/{rid}/qa``.
 
-    python workers/gpu/jobs/qa.py --input D:/out/final.mp4 --output rw-render-qa-7.json
+    python -m spectracut_host.worker.jobs.qa --input D:/out/final.mp4 --output rw-render-qa-7.json
 
 Exit 0 when the analysis ran, whether QA passed or not (the verdict is in the report); exit 1
 when ffmpeg could not analyse the file.

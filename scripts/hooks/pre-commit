@@ -3,7 +3,7 @@
 # Blocks a commit that stages any secret value from the secrets file, any .env file, or a key-shaped string.
 # Install: git config core.hooksPath scripts/hooks
 set -euo pipefail
-f="${REELWRIGHT_SECRETS:-$HOME/.config/reelwright/secrets.env}"
+f="${SPECTRACUT_SECRETS:-$HOME/.config/spectracut/secrets.env}"
 staged=$(git diff --cached --name-only --diff-filter=ACM)
 if echo "$staged" | grep -Eq '(^|/)\.env($|\.)' && ! echo "$staged" | grep -Eq '(^|/)\.env\.example$'; then
   echo "pre-commit: refusing to commit a .env file" >&2; exit 1; fi

@@ -5,10 +5,11 @@ Run by the worker agent (spectracut.render.worker, transcribe executors) under i
 (low priority, RAM cap). Engines are tried in order: WhisperX (word alignment), then faster-whisper
 (word_timestamps). When every engine fails on CUDA (no driver, out of memory) the chain runs
 again on the CPU with int8. Engines are imported only when tried, so this module imports without
-them; install them on the worker host (`uv tool install` of reelwright plus whisperx or
+them; install them on the worker host (`uv tool install` of spectracut plus whisperx or
 faster-whisper).
 
-    python workers/gpu/jobs/transcribe.py --input D:\\DJI\\a.MP4 --output rw-transcript-1.json \\
+    python -m spectracut_host.worker.jobs.transcribe \\
+        --input D:\\DJI\\a.MP4 --output rw-transcript-1.json \\
         --device cuda --compute-type float16
 """
 

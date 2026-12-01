@@ -25,10 +25,7 @@ from spectracut.render.graph import SAMPLE_RATE
 from spectracut.render.registry import record_heartbeat
 
 T0 = datetime(2026, 11, 12, 12, 0, tzinfo=UTC)
-# The GPU job scripts stay in the imported tree until #427 moves them into the host package.
-RENDER_JOB = next(
-    (Path(__file__).resolve().parents[2] / "imports").glob("*/workers/gpu/jobs/render.py")
-)
+RENDER_JOB = Path(__file__).resolve().parents[2] / "host/spectracut_host/worker/jobs/render.py"
 
 
 def clip(cid: str, media: str, src_in: int, src_out: int) -> Clip:

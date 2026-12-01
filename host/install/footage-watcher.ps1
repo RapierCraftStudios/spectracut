@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 <#
 .SYNOPSIS
-  Install the Reelwright footage watcher for the current user on the capture PC (MrDubey).
+  Install the SpectraCut footage watcher for the current user on the capture PC (MrDubey).
 
 .DESCRIPTION
   Checks uv and ffprobe, stores the worker token in the user environment (never in a file in the
-  repo) and registers a per-user Scheduled Task that starts workers/watcher/watch.py at logon at
+  repo) and registers a per-user Scheduled Task that starts spectracut_host.worker.watcher at logon at
   BelowNormal priority. The watcher only posts metadata (checksum, size, kind, duration): footage
   stays on this PC, and proxy encodes go to whichever GPU worker the picker chooses.
 
 .EXAMPLE
-  .\install.ps1 -Server https://devbox.example.ts.net -DjiDir D:\DJI -RecordlyDir D:\Recordly
+  .\footage-watcher.ps1 -Server https://devbox.example.ts.net -DjiDir D:\DJI -RecordlyDir D:\Recordly
 #>
 [CmdletBinding()]
 param(
@@ -38,7 +38,7 @@ if (-not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
   Write-Warning 'ffprobe not found on PATH: assets will be reported with duration 0 until it is installed'
 }
 
-uv sync --project $Source --no-dev
+uv sync --project $Source --package spectracut-host --no-dev
 
 if (-not [Environment]::GetEnvironmentVariable('SPECTRACUT_WORKER_TOKEN', 'User')) {
   $secure = Read-Host -AsSecureString 'Worker token (SPECTRACUT_WORKER_TOKEN)'
@@ -47,8 +47,7 @@ if (-not [Environment]::GetEnvironmentVariable('SPECTRACUT_WORKER_TOKEN', 'User'
   [Environment]::SetEnvironmentVariable('SPECTRACUT_WORKER_TOKEN', $plain, 'User')
 }
 
-$watch = Join-Path $Source 'workers\watcher\watch.py'
-$argList = @('run', '--project', "`"$Source`"", '--no-dev', 'python', "`"$watch`"",
+$argList = @('run', '--project', "`"$Source`"", '--no-dev', '--package', 'spectracut-host', 'python', '-m', 'spectracut_host.worker.watcher',
   '--server', $Server, '--host', $Name)
 foreach ($dir in $DjiDir) { $argList += @('--dji', "`"$dir`"") }
 foreach ($dir in $RecordlyDir) { $argList += @('--recordly', "`"$dir`"") }
@@ -59,9 +58,9 @@ $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 # Priority 7 = BelowNormal: MrDubey is the owner's work PC.
 $settings = New-ScheduledTaskSettingsSet -Priority 7 -ExecutionTimeLimit ([TimeSpan]::Zero) `
   -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-Register-ScheduledTask -TaskName "Reelwright watcher $Name" -Action $action -Trigger $trigger `
-  -Settings $settings -Description 'Reelwright footage watcher (metadata only, low priority)' `
+Register-ScheduledTask -TaskName "SpectraCut watcher $Name" -Action $action -Trigger $trigger `
+  -Settings $settings -Description 'SpectraCut footage watcher (metadata only, low priority)' `
   -Force | Out-Null
 
-Write-Host "Start now: Start-ScheduledTask -TaskName 'Reelwright watcher $Name'"
+Write-Host "Start now: Start-ScheduledTask -TaskName 'SpectraCut watcher $Name'"
 Write-Host 'Then copy a clip into a watched folder and confirm on the dev server: GET /api/assets'

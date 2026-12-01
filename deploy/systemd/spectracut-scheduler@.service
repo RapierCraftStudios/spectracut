@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SpectraCut scheduler (jobs, publish queue) for one environment (%i = prod | staging).
+[Unit]
+Description=SpectraCut scheduler (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/spectracut/%i
+EnvironmentFile=%h/spectracut/%i/deploy/env/%i.env
+EnvironmentFile=-%h/.config/spectracut/secrets.env
+Environment=SPECTRACUT_DB_URL=sqlite:///%h/.local/share/spectracut/%i/spectracut.sqlite
+ExecStart=%h/spectracut/%i/.venv/bin/spectracut scheduler
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

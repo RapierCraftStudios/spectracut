@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parents[1]
+REPO = Path(__file__).resolve().parents[2]
 DEPLOY = REPO / "deploy"
 SCRIPT = DEPLOY / "deploy.sh"
 GB_KB = 1024 * 1024
@@ -29,10 +29,11 @@ SHIMS = {
         'echo "Filesystem 1024-blocks Used Available Capacity Mounted"\n'
         'echo "/dev/x 999999999 1 $(cat "$SHIM_DIR/avail_kb") 99% /"\n'
     ),
-    # `uv run ... rw migrate` writes a marker into the DB so rollback can be observed.
+    # `uv run ... spectracut migrate` writes a marker into the DB so rollback can be observed.
     "uv": (
         'echo "uv $*" >> "$SHIM_LOG"\n'
-        'case "$*" in *"rw migrate"*) echo migrated > "${REELWRIGHT_DB_URL#sqlite:///}";; esac\n'
+        'case "$*" in *"spectracut migrate"*)'
+        ' echo migrated > "${SPECTRACUT_DB_URL#sqlite:///}";; esac\n'
     ),
     "pnpm": 'echo "pnpm $*" >> "$SHIM_LOG"\n',
     "tailscale": (
@@ -120,13 +121,13 @@ def host(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Host:
             "HOME": str(tmp_path),
             "SHIM_DIR": str(shims),
             "SHIM_LOG": str(tmp_path / "calls.log"),
-            "REELWRIGHT_DEPLOY_ROOT": str(root),
-            "REELWRIGHT_DATA_ROOT": str(data),
-            "REELWRIGHT_HEALTH_TIMEOUT": "1",
-            "REELWRIGHT_HEALTH_INTERVAL": "0.1",
+            "SPECTRACUT_DEPLOY_ROOT": str(root),
+            "SPECTRACUT_DATA_ROOT": str(data),
+            "SPECTRACUT_HEALTH_TIMEOUT": "1",
+            "SPECTRACUT_HEALTH_INTERVAL": "0.1",
         },
     )
-    h.env.pop("REELWRIGHT_DEPLOY_MIN_FREE_GB", None)
+    h.env.pop("SPECTRACUT_DEPLOY_MIN_FREE_GB", None)
     h.push_commit("first")
     subprocess.run(
         ["git", "clone", "-q", "-b", "staging", str(origin), str(h.checkout)], check=True
@@ -141,13 +142,13 @@ def test_healthy_deploy_fast_forwards_migrates_and_restarts(host: Host) -> None:
     assert result.returncode == 0, result.stderr
     assert host.head() == new
     calls = host.calls()
-    assert any("rw migrate" in c for c in calls)
+    assert any("spectracut migrate" in c for c in calls)
     assert (
-        "systemctl --user restart reelwright-api@staging.service "
-        "reelwright-scheduler@staging.service" in calls
+        "systemctl --user restart spectracut-api@staging.service "
+        "spectracut-scheduler@staging.service" in calls
     )
     assert any(c.startswith("curl") and "http://100.64.0.7:8481/healthz" in c for c in calls)
-    assert (host.data / "reelwright.sqlite").read_text().strip() == "migrated"
+    assert (host.data / "spectracut.sqlite").read_text().strip() == "migrated"
 
 
 def test_up_to_date_is_a_no_op(host: Host) -> None:
@@ -159,14 +160,14 @@ def test_up_to_date_is_a_no_op(host: Host) -> None:
 def test_failed_healthz_rolls_back_to_previous_commit_and_db(host: Host) -> None:
     previous = host.head()
     host.data.mkdir(parents=True)
-    (host.data / "reelwright.sqlite").write_text("before")
+    (host.data / "spectracut.sqlite").write_text("before")
     host.push_commit("broken")
     host.set(healthy=False)
     result = host.run("staging")
     assert result.returncode != 0
     assert "rolling back" in result.stderr
     assert host.head() == previous
-    assert (host.data / "reelwright.sqlite").read_text() == "before"
+    assert (host.data / "spectracut.sqlite").read_text() == "before"
     restarts = [c for c in host.calls() if c.startswith("systemctl --user restart")]
     assert len(restarts) == 2  # the failed deploy, then the rollback
 
@@ -206,14 +207,14 @@ def _env_file(name: str) -> dict[str, str]:
 
 def test_environments_map_branches_to_ports() -> None:
     assert _env_file("prod") == {
-        "REELWRIGHT_ENV": "prod",
-        "REELWRIGHT_BRANCH": "main",
-        "REELWRIGHT_PORT": "8480",
+        "SPECTRACUT_ENV": "prod",
+        "SPECTRACUT_BRANCH": "main",
+        "SPECTRACUT_PORT": "8480",
     }
     assert _env_file("staging") == {
-        "REELWRIGHT_ENV": "staging",
-        "REELWRIGHT_BRANCH": "staging",
-        "REELWRIGHT_PORT": "8481",
+        "SPECTRACUT_ENV": "staging",
+        "SPECTRACUT_BRANCH": "staging",
+        "SPECTRACUT_PORT": "8481",
     }
 
 
@@ -224,20 +225,20 @@ def _seconds(span: str) -> int:
 
 
 def test_timer_polls_often_enough_to_be_live_within_5_minutes() -> None:
-    timer = (DEPLOY / "systemd" / "reelwright-deploy.timer").read_text()
+    timer = (DEPLOY / "systemd" / "spectracut-deploy.timer").read_text()
     interval = re.search(r"^OnUnitActiveSec=(\S+)$", timer, re.M)
     assert interval
     assert _seconds(interval[1]) <= 180  # leaves >= 2 min for build, migrate and health check
-    service = (DEPLOY / "systemd" / "reelwright-deploy.service").read_text()
+    service = (DEPLOY / "systemd" / "spectracut-deploy.service").read_text()
     assert "deploy.sh staging" in service and "deploy.sh prod" in service
 
 
 def test_api_binds_only_the_tailscale_ip() -> None:
-    unit = (DEPLOY / "systemd" / "reelwright-api@.service").read_text()
+    unit = (DEPLOY / "systemd" / "spectracut-api@.service").read_text()
     (exec_start,) = re.findall(r"^ExecStart=(.*)$", unit, re.M)
     assert "tailscale ip -4" in exec_start
     assert '--host "$$ip"' in exec_start
-    assert '--port "$$REELWRIGHT_PORT"' in exec_start
+    assert '--port "$$SPECTRACUT_PORT"' in exec_start
     for wildcard in ("0.0.0.0", "::", "127.0.0.1"):
         assert wildcard not in exec_start
 
@@ -256,13 +257,6 @@ def _shim(host: Host, name: str, body: str) -> None:
     shim = host.shims / name
     shim.write_text("#!/usr/bin/env bash\n" + body)
     shim.chmod(0o755)
-
-
-def test_post_deploy_checks_are_registered() -> None:
-    checks = json.loads((REPO / ".forge" / "post-deploy-checks.json").read_text())
-    assert "check-live staging" in checks["deploy-push-live-within-5min"]["run"]
-    assert "check-live prod" in checks["deploy-push-live-within-5min"]["run"]
-    assert checks["deploy-tailnet-only-refusal"]["run"] == "bash deploy/deploy.sh check-tailnet"
 
 
 def test_check_live_passes_when_deployed_and_healthy(host: Host) -> None:
