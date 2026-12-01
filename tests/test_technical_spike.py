@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Structure checks for the merged SpectraCut technical spike (issue #419)."""
 
 from pathlib import Path
@@ -34,5 +35,6 @@ def test_reelwright_only_as_retired_or_migration_reference() -> None:
 
 @pytest.mark.parametrize("stage", ["Edit", "Colour", "Audio", "Motion and comp", "Deliver"])
 def test_editor_stage_has_tools_and_recipe(stage: str) -> None:
-    rows = [ln for ln in TEXT.splitlines() if ln.startswith(f"| **{stage}**")]
+    editor = TEXT.split("## Agent-native editor", 1)[1].split("\n## ", 1)[0]
+    rows = [ln for ln in editor.splitlines() if ln.startswith(f"| **{stage}**")]
     assert rows and "`" in rows[0]
