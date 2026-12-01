@@ -115,3 +115,17 @@ def test_moved_reelwright_module_is_in_spectracut_without_the_old_name(rel: str)
     path = ROOT / "src" / "spectracut" / rel
     assert path.is_file()
     assert "reelwright" not in path.read_text().lower()
+
+
+# Old path under the import tree for each moved module, where the name changed.
+RENAMED_ON_MOVE = {
+    "providers/service_mocks.py": "providers/mocks.py",
+    "qa/render_qa.py": "render/qa.py",
+}
+
+
+@pytest.mark.parametrize("rel", MOVED_FROM_REELWRIGHT)
+def test_moved_module_left_no_copy_in_the_import_tree(rel: str) -> None:
+    # git mv, not a copy: the old path is gone, so history follows the one file.
+    old = ROOT / "imports" / "reelwright" / "src" / "reelwright" / RENAMED_ON_MOVE.get(rel, rel)
+    assert not old.exists(), f"{old} still exists next to src/spectracut/{rel}"
