@@ -65,6 +65,10 @@ jobs:
         run: npx eslint .
       - name: Vitest
         run: npx vitest run
+      - name: Web app typecheck
+        run: npm run typecheck -w @spectracut/web
+      - name: Web app tests
+        run: npm test -w @spectracut/web
 
   docker:
     runs-on: ubuntu-latest

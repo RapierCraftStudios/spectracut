@@ -49,7 +49,7 @@ function setOnline(value: boolean) {
 
 beforeEach(() => {
   window.localStorage.clear();
-  window.localStorage.setItem("reelwright.approver", "yash");
+  window.localStorage.setItem("spectracut.approver", "yash");
   setOnline(true);
 });
 
@@ -151,7 +151,7 @@ describe("ApprovalsRoute", () => {
   });
 
   it("goes read-only with a banner when offline and keeps the last list", async () => {
-    window.localStorage.setItem("reelwright.approvals", JSON.stringify([publication()]));
+    window.localStorage.setItem("spectracut.approvals", JSON.stringify([publication()]));
     setOnline(false);
     stubFetch(() => Promise.reject(new TypeError("Failed to fetch")));
     render(<ApprovalsRoute />);
