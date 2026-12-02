@@ -181,6 +181,30 @@ This supersedes the directory validate V1 of #416 (`uv run pytest -q tests/qa te
 
 **Rationale**: a directory validate gives the engine no file name to match, and the contract cannot be edited after it is frozen, so the rule has to hold when the contract is written. Rejected: letting conformance accept a directory as evidence for every test inside it, because it cannot tell which requirement a test covers.
 
+### Contract link for live-stream scheduling (#442)
+
+Issue #480 (amending #442, from #476). The frozen contract of #476 (live-stream entities and scheduling, part 1 of #442) lists deliverable D6, `tests/live/test_live_schedule.py`, without R1 (the live-stream entity) and R14 (the documentation citations). Conformance matches a requirement to evidence by the test deliverable that links it, so R1 and R14 had none, although the test at `tests/live/test_live_schedule.py` already exercises R1 and a citation test can cover R14.
+
+The re-planned #476 lists R1 and R14 in D6.requirements; R14 is covered by a citation test in `tests/live/test_live_schedule.py`. This supersedes the D6 link of #476, under the rule of the section above (every deliver requirement links a test deliverable that a validate runs). No code changes. The epic body of #442 only lists files and acceptance criteria, so it needs no edit. #477, #478 and #479 are held until this merges and keep their scope:
+
+```forge-replan-dispositions
+{
+  "children": {
+    "477": {
+      "disposition": "unchanged"
+    },
+    "478": {
+      "disposition": "unchanged"
+    },
+    "479": {
+      "disposition": "unchanged"
+    }
+  }
+}
+```
+
+**Rationale**: #476's contract cannot be edited once frozen, so the spike records the corrected link and #476 is re-planned with it. Rejected: a new amendment kind to link requirements, because the existing kinds cannot express it.
+
 ## Assumptions
 
 - **Users:** marketers and founders who want product videos without a studio; developers and agents that generate video through the MCP server; operators of render hosts. Admins run the hosted cloud.
