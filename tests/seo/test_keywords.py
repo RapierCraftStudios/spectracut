@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from spectracut.providers.registry import Service, get_provider
-from spectracut.seo.keywords import KeywordCandidate, chapter_titles, normalise, research
+from spectracut.seo.keywords import KeywordCandidate, chapter_titles, normalise_keyword, research
 
 from .conftest import ISD_CHANNEL, ISD_PROJECT, ISD_RECAP
 
@@ -60,8 +60,8 @@ def test_no_own_search_terms_without_a_connected_channel() -> None:
 
 
 def test_normalise_and_chapter_titles() -> None:
-    assert normalise("  #Arma_3   Operation, RECAP! ") == "arma 3 operation recap"
-    assert normalise("ऑपरेशन रीकैप") == "ऑपरेशन रीकैप"
+    assert normalise_keyword("  #Arma_3   Operation, RECAP! ") == "arma 3 operation recap"
+    assert normalise_keyword("ऑपरेशन रीकैप") == "ऑपरेशन रीकैप"
     assert chapter_titles("intro\n0:00 Briefing\n1:02:03 Extraction\nnot 5 a chapter") == [
         "Briefing",
         "Extraction",

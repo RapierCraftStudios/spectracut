@@ -46,7 +46,7 @@ class KeywordCandidate:
     rank: int = 0
 
 
-def normalise(text: str) -> str:
+def normalise_keyword(text: str) -> str:
     """Lower case, punctuation and ``#`` removed, whitespace collapsed (keeps Devanagari)."""
     kept = (
         ch if ch.isalnum() or unicodedata.category(ch).startswith("M") else " "
@@ -65,7 +65,7 @@ class _Pool:
         self.items: dict[str, KeywordCandidate] = {}
 
     def add(self, text: str, source: str, **signals: Any) -> KeywordCandidate | None:
-        key = normalise(text)
+        key = normalise_keyword(text)
         if len(key) < 2 or len(key.split()) > MAX_WORDS:
             return None
         cand = self.items.setdefault(key, KeywordCandidate(text=key))
@@ -78,7 +78,7 @@ class _Pool:
 
 
 def _contains(haystack: str, needle: str) -> bool:
-    return f" {needle} " in f" {normalise(haystack)} "
+    return f" {needle} " in f" {normalise_keyword(haystack)} "
 
 
 def score(cand: KeywordCandidate) -> float:

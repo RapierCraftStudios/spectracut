@@ -76,7 +76,7 @@ class SeoMetadata(BaseModel):
     target_queries: list[str] = Field(default_factory=list)
 
 
-def clean(text: str) -> str:
+def clean_text(text: str) -> str:
     """Drop the characters YouTube rejects in titles and descriptions."""
     return text.replace("<", "").replace(">", "")
 
@@ -134,9 +134,9 @@ def primary(candidates: Sequence[KeywordCandidate]) -> str:
 def make_title(primary_kw: str, topic: str) -> str:
     """``Primary Keyword | topic`` within 100 characters; the keyword leads, so it always fits."""
     lead = _title_case(primary_kw)
-    hook = " ".join(clean(topic).split())
+    hook = " ".join(clean_text(topic).split())
     title = f"{lead} | {hook}" if hook and hook.lower() != primary_kw.lower() else lead
-    return fit_chars(clean(title), TITLE_MAX)
+    return fit_chars(clean_text(title), TITLE_MAX)
 
 
 def make_body(
@@ -145,7 +145,7 @@ def make_body(
     """Description body within ``budget`` bytes: the keyword opens the first line, then the
     summary (shortened to fit), then the hashtags."""
     tail = f"\n\n{' '.join(hashtags)}" if hashtags else ""
-    first = f"{_title_case(primary_kw)}: {' '.join(clean(summary).split())}".rstrip(": ")
+    first = f"{_title_case(primary_kw)}: {' '.join(clean_text(summary).split())}".rstrip(": ")
     return fit_bytes(first, max(0, budget - len(tail.encode()))) + tail
 
 
@@ -163,7 +163,7 @@ def describe(
     fixed = len(compose_description("", block, sponsor, links).encode())
     budget = DESCRIPTION_MAX_BYTES - fixed - (2 if fixed else 0)
     body = make_body(primary_kw, summary, hashtags, budget)
-    return body, clean(compose_description(body, block, sponsor, links))
+    return body, clean_text(compose_description(body, block, sponsor, links))
 
 
 def series_playlists(
@@ -237,17 +237,17 @@ def compose_within(
     block = format_chapters(chapters)
     fixed = len(compose_description("", block, sponsor, links).encode())
     budget = max(0, DESCRIPTION_MAX_BYTES - fixed - (2 if fixed else 0))
-    return clean(compose_description(fit_bytes(clean(body), budget), block, sponsor, links))
+    return clean_text(compose_description(fit_bytes(clean_text(body), budget), block, sponsor, links))
 
 
 def localize(primary_kw: str, title: str, body: str, language: str, llm: Any) -> tuple[str, str]:
     """(title, description body) in ``language``; the primary keyword (usually a game or unit
     name searched in Latin script) is kept in the title, which stays within 100 characters."""
     got = _translate({"title": title, "description": body}, language, llm)
-    loc_title = clean(got["title"])
+    loc_title = clean_text(got["title"])
     if not keyword_in(primary_kw, loc_title):
         loc_title = f"{_title_case(primary_kw)} | {loc_title}"
-    return fit_chars(loc_title, TITLE_MAX), clean(got["description"])
+    return fit_chars(loc_title, TITLE_MAX), clean_text(got["description"])
 
 
 def generate(
