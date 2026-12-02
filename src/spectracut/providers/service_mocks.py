@@ -6,11 +6,33 @@ Mocks only record what they were asked to do, in memory. They never touch the ne
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass, field
 from typing import Any
 
 from spectracut.providers.base import Completion
 from spectracut.providers.mock_text import MockTextProvider
+
+# Query modifiers the search mocks derive their deterministic results from.
+_MODIFIERS = (
+    "recap",
+    "gameplay",
+    "funny moments",
+    "tactics",
+    "full mission",
+    "milsim",
+    "highlights",
+    "best moments",
+    "guide",
+    "squad",
+    "operation",
+    "2026",
+)
+
+
+def _stable(text: str, mod: int) -> int:
+    """A deterministic number in [0, mod) from ``text`` (no randomness in mocks)."""
+    return zlib.crc32(text.encode()) % mod
 
 
 @dataclass
@@ -54,6 +76,58 @@ class MockYouTube:
     def analytics(self, video_id: str) -> dict[str, Any]:
         return {"video_id": video_id, "views": 0, "watch_time_s": 0, "ctr": 0.0, "retention": []}
 
+    # Rankings a test can pin: query -> video ids in result order (put first in ``search``).
+    rankings: dict[str, list[str]] = field(default_factory=dict)
+    searches: list[str] = field(default_factory=list)
+
+    def search(self, query: str, max_results: int = 10) -> list[dict[str, Any]]:
+        """Ranked video results for a query (``search.list``, type=video, order=relevance)."""
+        self.searches.append(query)
+        pinned = list(self.rankings.get(query, []))
+        filler = [f"comp-{_stable(query, 997)}-{i}" for i in range(max_results)]
+        ids = (pinned + [v for v in filler if v not in pinned])[:max_results]
+        return [
+            {
+                "video_id": vid,
+                "title": f"{query} {_MODIFIERS[i % len(_MODIFIERS)]}",
+                "position": i + 1,
+            }
+            for i, vid in enumerate(ids)
+        ]
+
+    def video_details(self, video_ids: list[str]) -> list[dict[str, Any]]:
+        """Title, tags and description (with chapter timestamps) per video (``videos.list``)."""
+        out = []
+        for n, vid in enumerate(video_ids):
+            mods = [_MODIFIERS[(n + k) % len(_MODIFIERS)] for k in range(4)]
+            out.append(
+                {
+                    "video_id": vid,
+                    "title": f"Arma 3 {mods[0]} | {mods[1]}",
+                    "tags": ["arma 3", f"arma 3 {mods[0]}", f"arma 3 {mods[1]}", mods[2]],
+                    "description": (
+                        f"Our {mods[0]}.\n\n0:00 Briefing\n1:30 {mods[1].title()}\n"
+                        f"5:10 {mods[3].title()}"
+                    ),
+                }
+            )
+        return out
+
+    def search_terms(self, channel_id: str) -> list[dict[str, Any]]:
+        """The channel's YouTube-search terms (Analytics ``insightTrafficSourceDetail``,
+        filtered to ``insightTrafficSourceType==YT_SEARCH``)."""
+        return [
+            {"term": "isd arma 3", "views": 420},
+            {"term": "indian arma 3 unit", "views": 180},
+            {"term": "arma 3 operation recap", "views": 95},
+        ]
+
+    def traffic_sources(self, video_id: str, day: Any) -> dict[str, Any]:
+        """Views by traffic source for one video and day (Analytics, by
+        ``insightTrafficSourceType``)."""
+        total = 100 + _stable(f"{video_id}{day}", 400)
+        return {"video_id": video_id, "yt_search_views": total // 4, "total_views": total}
+
 
 @dataclass
 class MockHands:
@@ -76,6 +150,52 @@ class MockAlterLab:
     def scrape(self, url: str) -> dict[str, Any]:
         self.requests.append(url)
         return {"url": url, "status": 200, "markdown": f"# Fixture page\n\nMock content for {url}."}
+
+    def serp(self, query: str) -> dict[str, Any]:
+        """A Google results page (``alterlab_serp``): organic, video carousel, related searches."""
+        self.requests.append(f"serp:{query}")
+        return {
+            "query": query,
+            "organic": [
+                {"position": i + 1, "title": f"{query} {m}", "url": f"https://example.com/{i}"}
+                for i, m in enumerate(_MODIFIERS[:5])
+            ],
+            "video_carousel": [
+                {
+                    "position": i + 1,
+                    "title": f"{query} {m}",
+                    "url": f"https://youtube.com/watch?v=c{i}",
+                }
+                for i, m in enumerate(_MODIFIERS[2:6])
+            ],
+            "related_searches": [f"{query} {m}" for m in _MODIFIERS[3:9]],
+        }
+
+    def keyword_ideas(self, seed: str) -> list[dict[str, Any]]:
+        """Keyword ideas with monthly volume and competition 0..1 (``alterlab_keyword_ideas``)."""
+        self.requests.append(f"keyword_ideas:{seed}")
+        ideas = [
+            seed,
+            *(f"{seed} {m}" for m in _MODIFIERS),
+            *(f"{m} {seed}" for m in _MODIFIERS[:4]),
+        ]
+        return [
+            {
+                "keyword": k,
+                "volume": 50 + _stable(k, 9000),
+                "competition": round(_stable(k[::-1], 100) / 100, 2),
+            }
+            for k in ideas
+        ]
+
+    def autocomplete(self, query: str, site: str = "youtube") -> dict[str, Any]:
+        """Search-box suggestions (in order) and related searches for ``site``."""
+        self.requests.append(f"autocomplete:{site}:{query}")
+        return {
+            "query": query,
+            "suggestions": [f"{query} {m}" for m in _MODIFIERS[:8]],
+            "related": [f"{m} {query}" for m in _MODIFIERS[8:]],
+        }
 
 
 @dataclass

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
@@ -32,3 +33,24 @@ def test_scheduler_once_ticks_and_exits(tmp_db: str) -> None:
     result = runner.invoke(app, ["scheduler", "--once"])
     assert result.exit_code == 0, result.output
     assert "scheduler: tick" in result.output
+
+
+def test_scheduler_tick_runs_the_rank_tracker_on_an_empty_database(
+    tmp_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET"):
+        monkeypatch.delenv(name, raising=False)
+    result = runner.invoke(app, ["scheduler", "--once"])
+    assert result.exit_code == 0, result.output
+    assert "scheduler: tick" in result.output
+    assert "rank tracker" not in result.output  # nothing published, nothing recorded
+
+
+def test_scheduler_reports_a_missing_youtube_adapter(
+    tmp_db: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("YOUTUBE_CLIENT_ID", "id")
+    monkeypatch.setenv("YOUTUBE_CLIENT_SECRET", "secret")
+    result = runner.invoke(app, ["scheduler", "--once"])
+    assert result.exit_code == 0, result.output
+    assert "scheduler: rank tracker skipped" in result.output

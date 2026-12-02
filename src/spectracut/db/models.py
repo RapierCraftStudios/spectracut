@@ -759,6 +759,41 @@ class Approval(SQLModel, table=True):
     action: str = Field(default="publish", max_length=16)
 
 
+class RankObservation(SQLModel, table=True):
+    """A video's position for one target query on one UTC day (``None``: not in the results)."""
+
+    __table_args__ = (
+        UniqueConstraint("publication_id", "query", "day", name="uq_rank_publication_query_day"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    publication_id: int = Field(foreign_key="publication.id", index=True)
+    video_id: str = Field(max_length=128)
+    query: str = Field(max_length=200)
+    day: date
+    position: int | None = None
+    checked_at: datetime = Field(default_factory=_now)
+
+
+class SearchTrafficShare(SQLModel, table=True):
+    """Views from YouTube search against all views for one video and report day."""
+
+    __table_args__ = (
+        UniqueConstraint("publication_id", "day", name="uq_search_traffic_publication_day"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    publication_id: int = Field(foreign_key="publication.id", index=True)
+    video_id: str = Field(max_length=128)
+    day: date
+    search_views: int = 0
+    total_views: int = 0
+    share: float = 0.0
+    checked_at: datetime = Field(default_factory=_now)
+
+
 class AffiliateLink(SQLModel):
     label: str = Field(min_length=1, max_length=100)
     url: str = Field(min_length=9, max_length=2000)

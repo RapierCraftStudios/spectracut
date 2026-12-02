@@ -125,3 +125,60 @@ def test_publish_sends_video_thumbnail_and_captions(session: Session, render: Re
     assert caption["id"] == "mock-1" and caption["language"] == "en"
     assert caption["srt"] == payload["captions_srt"]
     assert pub.remote_id == "mock-1"
+
+
+def test_approved_upload_attaches_hindi_and_english_localizations_and_captions(
+    session: Session, render: Render
+) -> None:
+    from typing import Any
+
+    from spectracut.distribution.chapters import Chapter
+    from spectracut.providers.mock_text import MockTextProvider
+    from spectracut.seo import metadata as seo
+    from spectracut.seo.keywords import KeywordCandidate
+
+    def hindi(system: str, prompt: str, schema: dict[str, Any]) -> Any:
+        props = schema["properties"]
+        if "lines" in props:
+            return {"lines": ["नमस्ते" for _ in range(props["lines"]["minItems"])]}
+        return {k: f"हिंदी {k}" for k in props}
+
+    add_transcript(session)
+    payload = build(session, render)
+    meta = seo.generate(
+        [KeywordCandidate(text="arma 3 operation recap"), KeywordCandidate(text="isd arma 3")],
+        "Operation Iron Monsoon",
+        chapters=[Chapter(**c) for c in payload["chapters"]],  # type: ignore[attr-defined]
+        english_srt=str(payload["captions_srt"]),
+        llm=MockTextProvider(respond=hindi),
+    )
+    seo_payload = seo.apply_seo(payload, meta)
+    pub = queue.create_draft(session, render.project_id, render.id or 0, seo_payload, NOW)
+    mock = MockYouTube()
+    with pytest.raises(queue.NotApproved):
+        youtube.publish(session, pub, mock)
+    assert mock.uploads == [] and mock.captions == []
+
+    queue.approve(session, pub, "yash", pub.payload_hash, NOW, mock)
+    [upload] = mock.uploads
+    assert set(upload["localizations"]) == {"en", "hi"}
+    hi_description = upload["localizations"]["hi"]["description"]
+    assert hi_description.startswith("हिंदी description") and "\n0:30 The problem" in hi_description
+    assert upload["localizations"]["en"]["description"] == upload["description"]
+    assert upload["default_language"] == "en" and upload["category_id"] == "20"
+    assert upload["title"].startswith("Arma 3 Operation Recap")
+    assert [c["language"] for c in mock.captions] == ["en", "hi"]
+    assert mock.captions[0]["srt"] == payload["captions_srt"]
+    assert "नमस्ते" in mock.captions[1]["srt"]
+
+
+def test_plain_payload_upload_sends_no_seo_fields(session: Session, render: Render) -> None:
+    add_transcript(session)
+    pub = queue.create_draft(
+        session, render.project_id, render.id or 0, build(session, render), NOW
+    )
+    mock = MockYouTube()
+    queue.approve(session, pub, "yash", pub.payload_hash, NOW, mock)
+    [upload] = mock.uploads
+    assert not {"localizations", "default_language", "category_id"} & set(upload)
+    assert [c["language"] for c in mock.captions] == ["en"]
