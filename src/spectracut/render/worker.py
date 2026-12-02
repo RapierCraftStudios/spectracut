@@ -147,6 +147,25 @@ def _qa() -> ArgvBuilder:
     return build
 
 
+FETCH_JOB = TRANSCRIBE_JOB.with_name("fetch.py")
+
+
+def _fetch() -> ArgvBuilder:
+    """YouTube audio or section fetch via the job script (yt-dlp). The payload goes in a spec
+    file like render's; the script writes a JSON report to payload['output']."""
+
+    def build(payload: Mapping[str, Any]) -> list[str]:
+        for key in ("output", "url", "mode"):
+            if key not in payload:
+                raise ValueError(f"job payload needs {key!r}")
+        fd, spec = tempfile.mkstemp(prefix="rw-fetch-", suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(dict(payload), fh)
+        return [sys.executable, str(FETCH_JOB), "--spec", spec, "--output", str(payload["output"])]
+
+    return build
+
+
 GPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.transcode: _ffmpeg(True, "h264_nvenc", "-preset", "p5"),
     JobKind.proxy: _ffmpeg(True, "h264_nvenc", "-vf", "scale=-2:720", "-preset", "p1"),
@@ -154,6 +173,7 @@ GPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.transcribe: _transcribe("cuda", "float16"),
     JobKind.qa: _qa(),  # CPU work on both tables: ffmpeg analysis filters have no GPU path
     JobKind.embed: _embed("cuda"),
+    JobKind.fetch: _fetch(),  # network work on both tables
 }
 
 CPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
@@ -163,6 +183,7 @@ CPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.transcribe: _transcribe("cpu", "int8"),
     JobKind.qa: _qa(),
     JobKind.embed: _embed("cpu"),
+    JobKind.fetch: _fetch(),
 }
 
 

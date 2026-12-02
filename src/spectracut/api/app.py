@@ -22,6 +22,7 @@ from spectracut.api import (
     script,
     voice,
     workers,
+    youtube,
 )
 from spectracut.db.legacy import setting
 from spectracut.db.session import migrate
@@ -78,5 +79,6 @@ def create_app() -> FastAPI:
     app.include_router(publish.drafts)
     app.include_router(publish.router)
     app.include_router(voice.router)
+    app.include_router(youtube.router)
     mount_web(app, web_dist())
     return app

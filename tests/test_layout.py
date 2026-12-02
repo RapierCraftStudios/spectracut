@@ -149,8 +149,10 @@ def test_moved_module_left_no_copy_in_the_import_tree(rel: str) -> None:
 
 def test_migrations_and_prompts_moved_with_their_modules() -> None:
     base = ROOT / "src" / "spectracut"
-    versions = sorted((base / "db" / "migrations" / "versions").glob("*.py"))
-    assert len(versions) >= 11  # the moved ones; later issues add more (0011 voice profiles)
+    versions = {p.name for p in (base / "db" / "migrations" / "versions").glob("*.py")}
+    folded = {f"{n:04d}" for n in range(1, 11)}  # the 10 numbered fold-in migrations + 1 merge
+    assert folded <= {name[:4] for name in versions}
+    assert "1378540ee7d3_merge_publish_and_render_qa.py" in versions
     assert (base / "writer" / "prompts" / "system.md").is_file()
     assert (base / "writer" / "voice_profile.md").is_file()
     assert (ROOT / "alembic.ini").is_file()
