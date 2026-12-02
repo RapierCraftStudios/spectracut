@@ -52,7 +52,9 @@ def voice_for(project: Project | None) -> str:
 
 
 def _template(name: str) -> str:
-    return resources.files("spectracut.projects.prompts").joinpath(name).read_text(encoding="utf-8")
+    return (
+        resources.files("spectracut.projects").joinpath("prompts", name).read_text(encoding="utf-8")
+    )
 
 
 def _build(name: str, project: Project | None) -> str:
