@@ -103,7 +103,7 @@ def window_bounds(
     return out
 
 
-def score(window: Window, key: str) -> float:
+def window_score(window: Window, key: str) -> float:
     return float((window.get("scores") or {}).get(key, 0.0))
 
 
@@ -128,10 +128,10 @@ def laughers(span: EventSpan, windows: Sequence[Window]) -> int:
         for w in windows
         if float(w["start"]) < span.end
         and float(w["end"]) > span.start
-        and score(w, "laughter") >= LAUGHTER_THRESHOLD
+        and window_score(w, "laughter") >= LAUGHTER_THRESHOLD
     ]
     speakers = {int(w["speaker"]) for w in inside if w.get("speaker") is not None}
-    crowd = max((score(w, "crowd") for w in inside), default=0.0)
+    crowd = max((window_score(w, "crowd") for w in inside), default=0.0)
     return max(len(speakers), CROWD_LAUGHERS if crowd >= CROWD_THRESHOLD else 0, 1)
 
 
@@ -142,9 +142,9 @@ def event_spans(
     out: list[EventSpan] = []
     for kind, (key, threshold) in THRESHOLDS.items():
         hits = [
-            (float(w["start"]), float(w["end"]), score(w, key))
+            (float(w["start"]), float(w["end"]), window_score(w, key))
             for w in windows
-            if score(w, key) >= threshold
+            if window_score(w, key) >= threshold
         ]
         for start, end, peak in _merge(hits, gap_s, min_s):
             span = EventSpan(kind, start, end, peak)

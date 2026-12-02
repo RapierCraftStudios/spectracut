@@ -62,7 +62,7 @@ class TagFailed(RuntimeError):
     """The tagger failed on every device tried."""
 
 
-def load_audio(src: str) -> Any:
+def load_audio_32k(src: str) -> Any:
     """32 kHz mono float32 samples via ffmpeg (numpy array)."""
     import numpy as np  # type: ignore[import-not-found,unused-ignore]  # only on worker hosts
 
@@ -88,7 +88,7 @@ def panns_tagger(src: str, device: str) -> tuple[list[dict[str, Any]], float]:
         labels,
     )
 
-    audio = load_audio(src)
+    audio = load_audio_32k(src)
     duration = len(audio) / SAMPLE_RATE
     model = AudioTagging(checkpoint_path=None, device=device)
     bounds = events.window_bounds(duration)
@@ -137,7 +137,7 @@ def label_speakers(
     server falls back to one laugher, or the crowd floor)."""
     for w in windows:
         w["speaker"] = None
-    laughs = [w for w in windows if events.score(w, "laughter") >= events.LAUGHTER_THRESHOLD]
+    laughs = [w for w in windows if events.window_score(w, "laughter") >= events.LAUGHTER_THRESHOLD]
     if not laughs:
         return None
     spans = [(float(w["start"]), float(w["end"])) for w in laughs]
