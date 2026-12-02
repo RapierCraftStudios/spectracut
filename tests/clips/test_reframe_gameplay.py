@@ -14,7 +14,7 @@ import pytest
 
 from spectracut.clips import reframe_gameplay as rg
 
-FIXTURE = Path(__file__).parent / "fixtures" / "isd_saliency.json"
+FIXTURE = Path(__file__).parent / "fixtures/isd_saliency.json"
 
 
 @pytest.fixture(scope="module")
