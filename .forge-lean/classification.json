@@ -1,0 +1,14 @@
+{
+  "type": "feature",
+  "severity": "medium",
+  "exists_in": "origin/milestone/isd-gameplay-test-bed",
+  "flag": null,
+  "exists_in_evidence": {
+    "cite": "src/spectracut/qa/render_qa.py:1-163 (black/frozen/silence/loudness only); src/spectracut/render/split.py:271-280 and src/spectracut/api/render.py:102-111 (QA payload and report carry no music or content flags)",
+    "repro": {
+      "command": "uv run pytest -q tests/qa/test_review_flags.py",
+      "red_on_live": true,
+      "green_after": true
+    }
+  }
+}

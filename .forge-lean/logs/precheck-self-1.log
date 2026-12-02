@@ -1,0 +1,65 @@
+CI_LOCAL_JOB: fail gha:ci:network | network | 42.6s | steps=1/1 wait=16.1s
+CI_LOCAL_FAIL: gha:ci:network | step: Manifest URLs resolve | exit 1
+CI_LOCAL_FAIL_COMMAND: SPECTRACUT_NETWORK=1 uv run pytest -q tests/setup/test_manifest_urls.py
+  | req = <urllib.request.Request object at 0x7f744af3c350>
+  | http_conn_args = {'context': <ssl.SSLContext object at 0x7f744af1e750>}
+  | 
+  |     def do_open(self, http_class, req, **http_conn_args):
+  |         """Return an HTTPResponse object for the request, using http_class.
+  |     
+  |         http_class must implement the HTTPConnection API from http.client.
+  |         """
+  |         host = req.host
+  |         if not host:
+  |             raise URLError('no host given')
+  |     
+  |         # will parse host:port
+  |         h = http_class(host, timeout=req.timeout, **http_conn_args)
+  |         h.set_debuglevel(self._debuglevel)
+  |     
+  |         headers = dict(req.unredirected_hdrs)
+  |         headers.update({k: v for k, v in req.headers.items()
+  |                         if k not in headers})
+  |     
+  |         # TODO(jhylton): Should this be redesigned to handle
+  |         # persistent connections?
+  |     
+  |         # We want to make an HTTP/1.1 request, but the addinfourl
+  |         # class isn't prepared to deal with a persistent connection.
+  |         # It will try to read all remaining data from the socket,
+  |         # which will block while the server waits for the next request.
+  |         # So make sure the connection gets closed after the (only)
+  |         # request.
+  |         headers["Connection"] = "close"
+  |         headers = {name.title(): val for name, val in headers.items()}
+  |     
+  |         if req._tunnel_host:
+  |             tunnel_headers = {}
+  |             proxy_auth_hdr = "Proxy-Authorization"
+  |             if proxy_auth_hdr in headers:
+  |                 tunnel_headers[proxy_auth_hdr] = headers[proxy_auth_hdr]
+  |                 # Proxy-Authorization should not be sent to origin
+  |                 # server.
+  |                 del headers[proxy_auth_hdr]
+  |             h.set_tunnel(req._tunnel_host, headers=tunnel_headers)
+  |     
+  |         try:
+  |             try:
+  |                 h.request(req.get_method(), req.selector, req.data, headers,
+  |                           encode_chunked=req.has_header('Transfer-encoding'))
+  |             except OSError as err: # timeout error
+  | >               raise URLError(err)
+  | E               urllib.error.URLError: <urlopen error timed out>
+  | 
+  | /home/dev/.local/share/uv/python/cpython-3.12.14-linux-x86_64-gnu/lib/python3.12/urllib/request.py:1347: URLError
+  | =============================== warnings summary ===============================
+  | .venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  |   /home/dev/Projects/SpectraCut/.claude/worktrees/lean-416/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  |     from starlette.testclient import TestClient as TestClient  # noqa
+  | 
+  | -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+  | =========================== short test summary info ============================
+  | FAILED tests/setup/test_manifest_urls.py::test_every_url_in_the_active_set_resolves - urllib.error.URLError: <urlopen error timed out>
+  | 1 failed, 6 passed, 1 warning in 38.58s
+CI_LOCAL_CHECK: job=gha:ci:network step=1 selector=refgraph-pytest selected=1 total=1 cache=miss duration_ms=42588 widen=empty-selection:_no_test_reaches_apps/web/src/api.ts wait_ms=16066
+CI_LOCAL_RESULT: FAIL jobs_run=1 jobs_deferred=0 jobs_failed=1 jobs_degraded=0 jobs_skipped=0 checks=1 cache_hits=0 narrowed=0 widened=1 selected=1 total=1 duration_ms=58678 wait_ms=16066 dedup=0

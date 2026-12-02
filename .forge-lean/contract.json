@@ -1,0 +1,366 @@
+{
+ "requirements": [
+  {
+   "id": "R1",
+   "quote": "Before anything reaches the approval queue, flag or mute copyrighted music, so uploads don't get Content ID claims.",
+   "disposition": "deliver",
+   "verify": "in_lane"
+  },
+  {
+   "id": "R2",
+   "quote": "Also flag possible personal information or off-topic personal moments for the owner's review.",
+   "disposition": "deliver",
+   "verify": "in_lane"
+  },
+  {
+   "id": "R3",
+   "quote": "Clips overlapping detected music are muted in those spans or flagged before review [type:unit]",
+   "disposition": "deliver",
+   "verify": "in_lane"
+  },
+  {
+   "id": "R4",
+   "quote": "The approval grid shows QA flags per item [type:e2e]",
+   "disposition": "deliver",
+   "verify": "in_lane"
+  },
+  {
+   "id": "R5",
+   "quote": "Zero Content ID claims on the first 20 ISD uploads (recorded in the issue) [type:manual]",
+   "disposition": "defer",
+   "bucket": "owner:record-content-id-claims-for-first-20-isd-uploads",
+   "why": "Only observable after 20 real uploads to the owner's YouTube channel (account and third party, YouTube Content ID); the owner records the claim count in the issue."
+  },
+  {
+   "id": "R6",
+   "quote": "Media QA (RapierCraftStudios/reelwright#14) checks loudness and format only.",
+   "disposition": "guidance",
+   "why": "adapt: root-cause statement; music and content flags are added as non-blocking QAReport fields so passed/qa_status/require_publishable stay unchanged"
+  },
+  {
+   "id": "R7",
+   "quote": "`src/reelwright/qa/music_risk.py` — new: music detection on the audio track, with spans",
+   "disposition": "guidance",
+   "why": "adapt: the path is src/spectracut/qa/music_risk.py after the Reelwright merge; audio detection is an injectable classifier (mock default) plus caption [Music] tags"
+  },
+  {
+   "id": "R8",
+   "quote": "`src/reelwright/qa/content_flags.py` — new: LLM pass over the transcript for personal info and sensitive moments",
+   "disposition": "guidance",
+   "why": "adapt: the path is src/spectracut/qa/content_flags.py; uses the mock-able TextProvider protocol"
+  },
+  {
+   "id": "R9",
+   "quote": "`tests/qa/test_music_risk.py` — new",
+   "disposition": "deliver",
+   "verify": "in_lane"
+  },
+  {
+   "id": "R10",
+   "quote": "Raw footage never lands on the dev server (95% full); proxies and transcripts only, behind a free-disk check",
+   "disposition": "deliver",
+   "verify": "in_lane"
+  },
+  {
+   "id": "R11",
+   "quote": "MrDubey is the owner's work PC: GPU jobs run low priority with a RAM cap and yield; never resize or add computeshare lanes there",
+   "disposition": "deliver",
+   "verify": "in_lane"
+  },
+  {
+   "id": "R12",
+   "quote": "Nothing is published, posted, replied or sent without a recorded human approval",
+   "disposition": "deliver",
+   "verify": "in_lane"
+  }
+ ],
+ "deliverables": [
+  {
+   "id": "D1",
+   "path": "src/spectracut/qa/music_risk.py",
+   "change": "(on branch) MusicClassifier protocol with no-op default, [Music]/♪ caption tag spans, merge_spans, detect_music, clips_overlapping, flag_clips, mute_filter (ffmpeg volume=0 between() chain)",
+   "requirements": [
+    "R1",
+    "R3",
+    "R9"
+   ]
+  },
+  {
+   "id": "D2",
+   "path": "src/spectracut/qa/content_flags.py",
+   "change": "(on branch) flag_transcript(words, TextProvider): chunked JSON-schema pass for personal_info|sensitive|off_topic, lenient parsing, spans clamped to the chunk",
+   "requirements": [
+    "R2"
+   ]
+  },
+  {
+   "id": "D3",
+   "path": "src/spectracut/db/models.py",
+   "change": "(on branch) QAMusicSpan, QAFlag; QAReport.music and QAReport.flags (default empty, never added to issues); PublicationRead.qa_flags. No migration (qa_report is JSON text)",
+   "requirements": [
+    "R1",
+    "R2",
+    "R4"
+   ]
+  },
+  {
+   "id": "D4",
+   "path": "src/spectracut/api/publish.py",
+   "change": "(on branch) qa_flags(render) fills PublicationRead.qa_flags from the stored report (music spans + flags, by start); payload and payload_hash untouched",
+   "requirements": [
+    "R4",
+    "R12"
+   ]
+  },
+  {
+   "id": "D5",
+   "path": "host/spectracut_host/worker/jobs/qa.py",
+   "change": "(on branch) optional --transcript adds music spans and content flags to the JSON report; only the report is written/uploaded",
+   "requirements": [
+    "R1",
+    "R10",
+    "R11"
+   ]
+  },
+  {
+   "id": "D6",
+   "path": "apps/web/src/api.ts",
+   "change": "(on branch) QaFlag type and qa_flags on Publication",
+   "requirements": [
+    "R4"
+   ]
+  },
+  {
+   "id": "D7",
+   "path": "apps/web/src/routes/approvals.tsx",
+   "change": "(on branch) per-card 'N QA flags' badge and a 'QA flags' list (kind, m:ss–m:ss, reason) in the detail pane, existing classes and tokens only, nothing shown when no flags",
+   "requirements": [
+    "R4"
+   ]
+  },
+  {
+   "id": "D8",
+   "path": "src/spectracut/qa/review_flags.py",
+   "change": "New: review_report(session, render, report, provider) -> QAReport. Builds edit-time words from render.otio and its assets' transcripts (shared helper), merges caption music spans into report.music (keeping worker audio spans), appends flag_clips flags for edit clips overlapping music and flag_transcript content flags. A provider exception becomes one QAFlag(kind='review', reason='content check failed: ...'). Never touches passed/issues and never opens render media",
+   "requirements": [
+    "R1",
+    "R2",
+    "R3",
+    "R10"
+   ]
+  },
+  {
+   "id": "D9",
+   "path": "src/spectracut/api/render.py",
+   "change": "put_qa takes the injected TextProvider (get_text_provider) and stores review_report(...) output; qa_status still comes from body.passed only",
+   "requirements": [
+    "R1",
+    "R2",
+    "R10"
+   ]
+  },
+  {
+   "id": "D10",
+   "path": "src/spectracut/distribution/youtube.py",
+   "change": "Extract edit_transcript_words(session, edit) -> list[CaptionWord] from captions_srt (asset transcripts mapped onto record time); captions_srt calls it with identical output",
+   "requirements": [
+    "R1"
+   ]
+  },
+  {
+   "id": "D11",
+   "path": "tests/qa/test_music_risk.py",
+   "change": "(on branch) tag parsing, span merge, clip overlap flagged, mute filter string, classifier injection",
+   "requirements": [
+    "R3",
+    "R9"
+   ]
+  },
+  {
+   "id": "D12",
+   "path": "tests/qa/test_content_flags.py",
+   "change": "(on branch) stub TextProvider: flags parsed, malformed output tolerated, no network",
+   "requirements": [
+    "R2",
+    "R12"
+   ]
+  },
+  {
+   "id": "D13",
+   "path": "tests/qa/test_review_flags.py",
+   "change": "New: edit with an asset transcript holding [Music] and a phone number -> review_report gives a music span on record time, a per-clip music flag and a personal_info flag with passed/issues unchanged; provider raising -> one review flag; render output_path/target_path point at missing files (no media read, transcripts only); no transcripts -> report unchanged",
+   "requirements": [
+    "R1",
+    "R2",
+    "R3",
+    "R10",
+    "R12"
+   ]
+  },
+  {
+   "id": "D14",
+   "path": "tests/api/test_render_api.py",
+   "change": "Add: PUT .../qa for a render whose asset transcript has [Music] stores music spans and flags; qa_status follows body.passed only",
+   "requirements": [
+    "R1",
+    "R10"
+   ]
+  },
+  {
+   "id": "D15",
+   "path": "tests/render/test_worker.py",
+   "change": "Add: an Agent executing a qa job hands the qa argv to its runner with the low-priority ResourcePolicy (nice=True, mem cap passed through)",
+   "requirements": [
+    "R11"
+   ]
+  },
+  {
+   "id": "D16",
+   "path": "tests/distribution/test_publish_api.py",
+   "change": "(on branch) GET /api/publish returns qa_flags from a stored report; payload_hash and approval flow unchanged",
+   "requirements": [
+    "R4",
+    "R12"
+   ]
+  },
+  {
+   "id": "D17",
+   "path": "apps/web/src/routes/approvals.test.tsx",
+   "change": "(on branch) vitest: badge and flag list render; no flags -> no badge",
+   "requirements": [
+    "R4"
+   ]
+  },
+  {
+   "id": "D18",
+   "path": "apps/web/e2e/approvals.spec.ts",
+   "change": "(on branch) journey: seed a draft, PUT a QA report with a music span and a personal_info flag, /approvals card shows '2 QA flags' and the detail lists both",
+   "requirements": [
+    "R4"
+   ]
+  }
+ ],
+ "preserve": [
+  {
+   "id": "P1",
+   "what": "require_publishable and QAReport.passed: only black/frozen/silence/loudness issues fail QA (src/spectracut/qa/render_qa.py:157-163)"
+  },
+  {
+   "id": "P2",
+   "what": "Approval flow: payload and payload_hash are unchanged by flags, and approve still needs a recorded human approval (src/spectracut/api/publish.py approve_publication)"
+  },
+  {
+   "id": "P3",
+   "what": "Old QA report JSON still parses, and the new fields default empty (src/spectracut/api/render.py get_qa, tests/qa/test_render_qa.py)"
+  },
+  {
+   "id": "P4",
+   "what": "captions_srt output is unchanged by the helper extraction (src/spectracut/distribution/youtube.py:70-84, tests/distribution/test_youtube.py)"
+  },
+  {
+   "id": "P5",
+   "what": "QA job queueing: CPU only, required_caps=(), JSON upload to .../qa (src/spectracut/render/split.py:271-280)"
+  },
+  {
+   "id": "H1",
+   "what": "feat(seo): per-project SEO and discovery — keyword research, search-intent metadata, bilingual localizations, captions, rank tracking (#439, PR #456)",
+   "source": "guard"
+  },
+  {
+   "id": "H2",
+   "what": "refactor(merge): fold Reelwright GPU and watcher workers and deploy units into SpectraCut host (#427, PR #436)",
+   "source": "guard"
+  },
+  {
+   "id": "H3",
+   "what": "refactor(merge): fold Reelwright web app into apps/web (#426, PR #429)",
+   "source": "guard"
+  },
+  {
+   "id": "H4",
+   "what": "refactor(merge): fold Reelwright api, db, cli, ingest, script, publish, prompter into SpectraCut (#425, PR #435)",
+   "source": "guard"
+  },
+  {
+   "id": "H5",
+   "what": "refactor(merge): fold Reelwright providers, edit, render, captions, audio into SpectraCut modules (#424, PR #434)",
+   "source": "guard"
+  }
+ ],
+ "validate": [
+  {
+   "id": "V1",
+   "command": "uv run pytest -q tests/qa/test_music_risk.py tests/qa/test_content_flags.py tests/qa/test_review_flags.py tests/qa/test_render_qa.py tests/test_layout.py"
+  },
+  {
+   "id": "V2",
+   "command": "uv run pytest -q tests/api/test_render_api.py tests/distribution/test_publish_api.py tests/distribution/test_youtube.py"
+  },
+  {
+   "id": "V3",
+   "command": "uv run pytest -q tests/render/test_worker.py tests/render/test_split.py"
+  },
+  {
+   "id": "V4",
+   "command": "cd apps/web && npx vitest run src/routes/approvals.test.tsx --maxWorkers=${FORGE_HOST_PARALLELISM:-1}"
+  },
+  {
+   "id": "V5",
+   "command": "npm run build -w @spectracut/web && npx playwright test -c apps/web/playwright.config.ts approvals.spec.ts --workers=${FORGE_HOST_PARALLELISM:-1}"
+  },
+  {
+   "id": "V6",
+   "command": "uv run ruff check src/spectracut/qa src/spectracut/api/render.py src/spectracut/api/publish.py src/spectracut/distribution/youtube.py host/spectracut_host/worker/jobs/qa.py tests/qa/test_music_risk.py tests/qa/test_content_flags.py tests/qa/test_review_flags.py tests/api/test_render_api.py tests/render/test_worker.py && uv run ruff format --check src/spectracut/qa src/spectracut/api/render.py src/spectracut/distribution/youtube.py tests/qa/test_review_flags.py tests/api/test_render_api.py tests/render/test_worker.py"
+  },
+  {
+   "id": "G1",
+   "command": "uv run pytest -q tests/distribution/test_youtube.py tests/distribution/test_publish_queue.py tests/qa/test_render_qa.py",
+   "regression": true
+  }
+ ],
+ "regression": [
+  {
+   "id": "G1",
+   "command": "uv run pytest -q tests/distribution/test_youtube.py tests/distribution/test_publish_queue.py tests/qa/test_render_qa.py",
+   "covers": "captions_srt callers (YouTube payload and publish queue) after the edit-words extraction, and QA verdict semantics"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "K1",
+   "choice": "Music and content flags live in separate, non-blocking QAReport fields, not in issues",
+   "justification": "issues fail QA and block drafting (src/spectracut/qa/render_qa.py:157-163); the issue asks to flag for the owner's review",
+   "source": "spec"
+  },
+  {
+   "id": "K2",
+   "choice": "No new dependency: the audio classifier is an injectable protocol with a no-op default",
+   "justification": "every external service has a mock provider (#375 guardrails); TextProvider pattern at src/spectracut/providers/base.py:146-150",
+   "source": "precedent"
+  },
+  {
+   "id": "K3",
+   "choice": "No DB migration",
+   "justification": "QAReport is stored as JSON text in Render.qa_report (src/spectracut/db/models.py:381, src/spectracut/api/render.py:106)",
+   "source": "precedent"
+  },
+  {
+   "id": "K4",
+   "choice": "Compute caption music spans and content flags on the server in put_qa, not on the worker",
+   "justification": "the worker only gets the final render path (src/spectracut/render/worker.py:107-113, src/spectracut/render/split.py:271-280); edit-time words already come from asset transcripts on the server (src/spectracut/distribution/youtube.py:70-84, src/spectracut/captions/build.py:53); no footage moves to the dev server",
+   "source": "precedent"
+  },
+  {
+   "id": "K5",
+   "choice": "Inject the LLM into put_qa via get_text_provider, and turn a provider failure into a visible 'review' flag instead of an error",
+   "justification": "same dependency as script generation (src/spectracut/api/script.py:149-155); a 500 on the worker's PUT would lose the QA verdict",
+   "source": "precedent"
+  },
+  {
+   "id": "K6",
+   "choice": "Validates name concrete test files only, and every deliver row links a test deliverable",
+   "justification": "docs/engineering/technical-spike.md 'Contract conventions for conformance' (#451, merged bc42ad4)",
+   "source": "doc"
+  }
+ ]
+}

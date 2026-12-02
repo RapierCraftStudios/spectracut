@@ -1,0 +1,1 @@
+{"v":1,"base":"origin/milestone/isd-gameplay-test-bed","mode":"local","learned":[],"ci":{"cfg":{"mode":"on","include":[],"exclude":[],"maxJobs":8},"lane":"milestone/isd-gameplay-test-bed","required":[],"releaseBranch":"main","releaseRequired":[]},"invariants":[],"maxMinutes":null,"precheckTotalSeconds":600,"precheckTimeoutSeconds":300}
