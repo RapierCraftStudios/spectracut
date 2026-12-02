@@ -1,0 +1,36 @@
+{
+  "id": "gameplay-short",
+  "title": "Gameplay 9:16 Short",
+  "criteria": [
+    {
+      "id": "standalone",
+      "prompt": "Does the joke land for a stranger scrolling past, with no outside context needed (reject when it does not)?",
+      "weight": 2.0
+    },
+    {
+      "id": "timing",
+      "prompt": "Does it open on the setup within the first second and reach the payoff without dragging (reject a slow setup, dead air or a long tail)?",
+      "weight": 2.0
+    },
+    {
+      "id": "captions-clear",
+      "prompt": "Do the captions and titles stay clear of the action (reject when a caption covers the action)?",
+      "weight": 1.5
+    },
+    {
+      "id": "punchline",
+      "prompt": "Does the punchline treatment (punch-in, replay or freeze) fit the moment and make the payoff hit harder?",
+      "weight": 1.5
+    },
+    {
+      "id": "mix",
+      "prompt": "Is the laughter at least as loud as the dialogue, with any sting short and under the reaction?",
+      "weight": 1.0
+    },
+    {
+      "id": "loop",
+      "prompt": "Does the Short end on a clean cut that loops back into the opening where the moment allows?",
+      "weight": 1.0
+    }
+  ]
+}

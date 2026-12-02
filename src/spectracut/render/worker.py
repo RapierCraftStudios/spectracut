@@ -189,6 +189,28 @@ def _audio_events(device: str) -> ArgvBuilder:
     return build
 
 
+SHORT_GAMEPLAY_JOB = TRANSCRIBE_JOB.with_name("short_gameplay.py")
+
+
+def _short_gameplay(encoder: str) -> ArgvBuilder:
+    """Gameplay 9:16 Short via the job script (render.short_gameplay): reframe, render, master
+    to -14 LUFS and media QA. The payload (candidate, spans, captions) goes in a spec file."""
+
+    def build(payload: Mapping[str, Any]) -> list[str]:
+        for key in ("input", "output", "candidate"):
+            if key not in payload:
+                raise ValueError(f"job payload needs {key!r}")
+        fd, spec = tempfile.mkstemp(prefix="sc-short-", suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(dict(payload), fh)
+        argv = [sys.executable, str(SHORT_GAMEPLAY_JOB), "--spec", spec, "--encoder", encoder]
+        if encoder == "h264_nvenc":
+            argv += ["--hwaccel", "cuda"]
+        return argv
+
+    return build
+
+
 GPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.transcode: _ffmpeg(True, "h264_nvenc", "-preset", "p5"),
     JobKind.proxy: _ffmpeg(True, "h264_nvenc", "-vf", "scale=-2:720", "-preset", "p1"),
@@ -198,6 +220,7 @@ GPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.embed: _embed("cuda"),
     JobKind.fetch: _fetch(),  # network work on both tables
     JobKind.audio_events: _audio_events("cuda"),
+    JobKind.short_gameplay: _short_gameplay("h264_nvenc"),
 }
 
 CPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
@@ -209,6 +232,7 @@ CPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.embed: _embed("cpu"),
     JobKind.fetch: _fetch(),
     JobKind.audio_events: _audio_events("cpu"),
+    JobKind.short_gameplay: _short_gameplay("libx264"),
 }
 
 

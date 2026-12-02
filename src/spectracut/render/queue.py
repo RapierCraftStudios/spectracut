@@ -30,6 +30,7 @@ class JobKind(StrEnum):
     embed = "embed"
     fetch = "fetch"
     audio_events = "audio_events"
+    short_gameplay = "short_gameplay"
 
 
 class JobStatus(StrEnum):
@@ -49,6 +50,7 @@ DEFAULT_CAPS: dict[JobKind, tuple[str, ...]] = {
     JobKind.embed: ("cuda",),  # ECAPA voice embeddings (ingest.voice); CPU workers run it slower
     JobKind.fetch: (),  # yt-dlp network download: any live worker the picker chooses
     JobKind.audio_events: ("cuda",),  # AudioSet tagger (clips.audio_events); CPU runs it slower
+    JobKind.short_gameplay: ("nvenc",),  # gameplay 9:16 Short (render.short_gameplay)
 }
 
 
