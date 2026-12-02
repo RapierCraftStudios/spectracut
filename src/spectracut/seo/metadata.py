@@ -237,7 +237,8 @@ def compose_within(
     block = format_chapters(chapters)
     fixed = len(compose_description("", block, sponsor, links).encode())
     budget = max(0, DESCRIPTION_MAX_BYTES - fixed - (2 if fixed else 0))
-    return clean_text(compose_description(fit_bytes(clean_text(body), budget), block, sponsor, links))
+    fitted = fit_bytes(clean_text(body), budget)
+    return clean_text(compose_description(fitted, block, sponsor, links))
 
 
 def localize(primary_kw: str, title: str, body: str, language: str, llm: Any) -> tuple[str, str]:
