@@ -25,15 +25,15 @@ ${SPOKEN.slice(12).join("\n")} [short: last line]
 const CUE_TEXT = /broll|desk shot|music|low pulse|punch-in|short:|\[/;
 
 async function createProject(page: Page, title: string): Promise<number> {
-  const response = await page.request.post("/api/projects", { data: { title, format: "long" } });
+  const response = await page.request.post("/api/projects/1/videos", { data: { title, format: "long" } });
   expect(response.status()).toBe(201);
   return ((await response.json()) as { id: number }).id;
 }
 
 async function lockedProject(page: Page, title = "Prompter"): Promise<number> {
   const id = await createProject(page, `${title} ${Date.now()}`);
-  expect((await page.request.put(`/api/projects/${id}/script`, { data: { source: SCRIPT } })).status()).toBe(201);
-  expect((await page.request.post(`/api/projects/${id}/script/lock`)).status()).toBe(200);
+  expect((await page.request.put(`/api/projects/1/videos/${id}/script`, { data: { source: SCRIPT } })).status()).toBe(201);
+  expect((await page.request.post(`/api/projects/1/videos/${id}/script/lock`)).status()).toBe(200);
   return id;
 }
 
@@ -53,7 +53,7 @@ async function activeLine(page: Page): Promise<string | null> {
 }
 
 async function marks(page: Page, id: number) {
-  const response = await page.request.get(`/api/prompter/${id}/marks`);
+  const response = await page.request.get(`/api/projects/1/videos/${id}/prompter/marks`);
   expect(response.status()).toBe(200);
   return (await response.json()) as { kind: string; marked_at: string; offset_ms: number; line_no: number }[];
 }
@@ -136,7 +136,7 @@ test("tap controls start, pause, go back and mark a retake", async ({ page }) =>
 
 test("an unlocked project shows the empty state", async ({ page }) => {
   const id = await createProject(page, `Unlocked ${Date.now()}`);
-  expect((await page.request.put(`/api/projects/${id}/script`, { data: { source: SCRIPT } })).status()).toBe(201);
+  expect((await page.request.put(`/api/projects/1/videos/${id}/script`, { data: { source: SCRIPT } })).status()).toBe(201);
   await page.goto(`/prompter/${id}`);
   await expect(page.getByText("No locked script — lock one in the editor")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the script editor" })).toHaveAttribute("href", `/projects/${id}/script`);
@@ -145,7 +145,7 @@ test("an unlocked project shows the empty state", async ({ page }) => {
 test("loading shows a large spinner over black", async ({ page }) => {
   const id = await lockedProject(page);
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.route("**/api/projects/*/script", async (route) => {
+  await page.route("**/api/projects/1/videos/*/script", async (route) => {
     await new Promise((r) => setTimeout(r, 1500));
     await route.continue();
   });

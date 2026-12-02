@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/api/publish: draft → approve uploads to the mock and stores the remote id; errors and retry."""
+"""/api/projects/1/publications: draft → approve uploads to the mock; errors and retry."""
 
 from __future__ import annotations
 
@@ -61,11 +61,11 @@ def complete(client: TestClient, j: dict[str, Any], outputs: dict[str, Any]) -> 
 
 def render(client: TestClient, finished: bool = True, preview: bool = True) -> tuple[int, int]:
     """A project and a render driven through the worker endpoints to output (and preview)."""
-    pid = int(client.post("/api/projects", json={"title": "Publish API"}).json()["id"])
+    pid = int(client.post("/api/projects/1/videos", json={"title": "Publish API"}).json()["id"])
     hb = {"name": "gpu-a", "vram_total_mb": 12000, "vram_free_mb": 8000, "capabilities": ["nvenc"]}
     assert client.post("/api/workers/heartbeat", json=hb).status_code == 200
     body = {"otio": edit_to_otio_json(beat_edit()), "output_path": OUT}
-    rid = int(client.post(f"/api/projects/{pid}/renders", json=body).json()["id"])
+    rid = int(client.post(f"/api/projects/1/videos/{pid}/renders", json=body).json()["id"])
     if finished:
         complete(client, job(client), {"returncode": 0})  # the one segment
         complete(client, job(client), {"returncode": 0})  # the concat
@@ -81,7 +81,7 @@ def render(client: TestClient, finished: bool = True, preview: bool = True) -> t
 
 def draft(client: TestClient, pid: int, rid: int, **fields: Any) -> dict[str, Any]:
     resp = client.post(
-        f"/api/projects/{pid}/publish", json={"render_id": rid, "title": "Hi", **fields}
+        f"/api/projects/1/videos/{pid}/publish", json={"render_id": rid, "title": "Hi", **fields}
     )
     assert resp.status_code == 201, resp.text
     return dict(resp.json())
@@ -89,7 +89,7 @@ def draft(client: TestClient, pid: int, rid: int, **fields: Any) -> dict[str, An
 
 def approve(client: TestClient, pub: dict[str, Any], hash_: str | None = None) -> Any:
     body = {"approved_by": "yash", "payload_hash": hash_ or pub["payload_hash"]}
-    return client.post(f"/api/publish/{pub['id']}/approve", json=body)
+    return client.post(f"/api/projects/1/publications/{pub['id']}/approve", json=body)
 
 
 def test_approving_a_draft_uploads_to_the_mock_and_stores_the_remote_id(
@@ -107,21 +107,22 @@ def test_approving_a_draft_uploads_to_the_mock_and_stores_the_remote_id(
     assert (resp.json()["status"], resp.json()["remote_id"]) == ("live", "mock-1")
     assert [u["id"] for u in youtube.uploads] == ["mock-1"]
 
-    got = client.get(f"/api/publish/{pub['id']}").json()
+    got = client.get(f"/api/projects/1/publications/{pub['id']}").json()
     assert (got["status"], got["remote_id"]) == ("live", "mock-1")
     [approval] = got["approvals"]
     assert approval["approved_by"] == "yash" and approval["payload_hash"] == pub["payload_hash"]
-    assert [p["id"] for p in client.get("/api/publish", params={"status": "live"}).json()] == [
-        pub["id"]
-    ]
-    assert client.get("/api/publish", params={"status": "draft"}).json() == []
+    assert [
+        p["id"]
+        for p in client.get("/api/projects/1/publications", params={"status": "live"}).json()
+    ] == [pub["id"]]
+    assert client.get("/api/projects/1/publications", params={"status": "draft"}).json() == []
 
 
 def test_future_publish_at_is_scheduled(client: TestClient, youtube: FlakyYouTube) -> None:
     pid, rid = render(client)
     pub = draft(client, pid, rid)
     at = (datetime.now(UTC) + timedelta(days=3)).isoformat()
-    put = client.put(f"/api/publish/{pub['id']}", json={"publish_at": at})
+    put = client.put(f"/api/projects/1/publications/{pub['id']}", json={"publish_at": at})
     assert put.status_code == 200, put.text
     updated = put.json()
     assert updated["payload_hash"] != pub["payload_hash"]
@@ -129,17 +130,20 @@ def test_future_publish_at_is_scheduled(client: TestClient, youtube: FlakyYouTub
     resp = approve(client, updated)
     assert resp.status_code == 200 and resp.json()["status"] == "scheduled"
     assert youtube.uploads[0]["privacy"] == "private"
-    assert client.put(f"/api/publish/{pub['id']}", json={"title": "x"}).status_code == 409
+    assert (
+        client.put(f"/api/projects/1/publications/{pub['id']}", json={"title": "x"}).status_code
+        == 409
+    )
 
 
 def test_stale_hash_is_409_and_uploads_nothing(client: TestClient, youtube: FlakyYouTube) -> None:
     pid, rid = render(client)
     pub = draft(client, pid, rid)
-    client.put(f"/api/publish/{pub['id']}", json={"title": "Edited after review"})
+    client.put(f"/api/projects/1/publications/{pub['id']}", json={"title": "Edited after review"})
     resp = approve(client, pub)  # the old hash the reviewer saw
     assert resp.status_code == 409
     assert youtube.uploads == []
-    assert client.get(f"/api/publish/{pub['id']}").json()["approvals"] == []
+    assert client.get(f"/api/projects/1/publications/{pub['id']}").json()["approvals"] == []
 
 
 def test_render_without_output_is_409(client: TestClient, youtube: FlakyYouTube) -> None:
@@ -157,35 +161,35 @@ def test_provider_error_is_502_stored_and_retry_goes_live(
     youtube.fail = "quotaExceeded: daily upload limit reached"
     resp = approve(client, pub)
     assert resp.status_code == 502 and "quotaExceeded" in resp.json()["detail"]
-    got = client.get(f"/api/publish/{pub['id']}").json()
+    got = client.get(f"/api/projects/1/publications/{pub['id']}").json()
     assert got["status"] == "failed" and got["error"].startswith("quotaExceeded")
     youtube.fail = None
-    retried = client.post(f"/api/publish/{pub['id']}/retry")
+    retried = client.post(f"/api/projects/1/publications/{pub['id']}/retry")
     assert retried.status_code == 200, retried.text
     assert (retried.json()["status"], retried.json()["remote_id"]) == ("live", "mock-1")
     assert len(retried.json()["approvals"]) == 1
-    assert client.post(f"/api/publish/{pub['id']}/retry").status_code == 409
+    assert client.post(f"/api/projects/1/publications/{pub['id']}/retry").status_code == 409
 
 
 def test_preview_and_unknown_ids(client: TestClient, youtube: FlakyYouTube) -> None:
     pid, rid = render(client)
     pub = draft(client, pid, rid)
-    assert pub["preview_url"] == f"/api/publish/{pub['id']}/preview"
+    assert pub["preview_url"] == f"/api/projects/1/publications/{pub['id']}/preview"
     got = client.get(pub["preview_url"])
     assert got.status_code == 200 and got.content == b"720p"
     pid2, rid2 = render(client, preview=False)
     bare = draft(client, pid2, rid2)
     assert bare["preview_url"] is None
-    assert client.get(f"/api/publish/{bare['id']}/preview").status_code == 404
-    assert client.get("/api/publish/999").status_code == 404
+    assert client.get(f"/api/projects/1/publications/{bare['id']}/preview").status_code == 404
+    assert client.get("/api/projects/1/publications/999").status_code == 404
     body = {"render_id": rid, "title": "x"}
-    assert client.post("/api/projects/999/publish", json=body).status_code == 404
-    assert client.post(f"/api/projects/{pid2}/publish", json=body).status_code == 404
+    assert client.post("/api/projects/1/videos/999/publish", json=body).status_code == 404
+    assert client.post(f"/api/projects/1/videos/{pid2}/publish", json=body).status_code == 404
 
 
 def test_schema_rejects_bad_input(client: TestClient, youtube: FlakyYouTube) -> None:
     pid, rid = render(client)
-    url = f"/api/projects/{pid}/publish"
+    url = f"/api/projects/1/videos/{pid}/publish"
     assert client.post(url, json={"render_id": rid, "title": ""}).status_code == 422
     naive = {"render_id": rid, "title": "x", "publish_at": "2030-01-01T10:00:00"}
     assert client.post(url, json=naive).status_code == 422
@@ -212,10 +216,10 @@ def test_publication_lists_qa_flags_without_touching_the_payload_or_verdict(
             {"kind": "personal_info", "start": 3, "end": 4, "reason": "phone", "excerpt": "x"}
         ],
     }
-    put = client.put(f"/api/projects/{pid}/renders/{rid}/qa", json=report)
+    put = client.put(f"/api/projects/1/videos/{pid}/renders/{rid}/qa", json=report)
     assert put.status_code == 200, put.text
     assert put.json()["qa_status"] == "passed"
-    got = client.get(f"/api/publish/{pub['id']}").json()
+    got = client.get(f"/api/projects/1/publications/{pub['id']}").json()
     assert [(f["kind"], f["start"]) for f in got["qa_flags"]] == [
         ("personal_info", 3),
         ("music", 5),

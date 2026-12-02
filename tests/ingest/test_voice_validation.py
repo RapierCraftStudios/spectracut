@@ -82,7 +82,7 @@ def frozen(session: Session) -> VoiceProfile:
 
 
 def scored_asset(session: Session, sims: list[float]) -> Asset:
-    asset = Asset(host="pc", path="D:\\a.mp4", checksum="a" * 64, kind="camera")
+    asset = Asset(project_id=1, host="pc", path="D:\\a.mp4", checksum="a" * 64, kind="camera")
     session.add(asset)
     session.commit()
     # each word 1 s apart: one line per word

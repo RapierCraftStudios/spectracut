@@ -45,7 +45,10 @@ def make(
     fs: FakeFs, clock: Clock, posts: list[dict[str, Any]], headers: dict[str, str] | None = None
 ) -> Watcher:
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/assets/manifest"
+        if request.method == "GET":
+            assert request.url.path == "/api/projects"
+            return httpx.Response(200, json=[{"id": 1, "slug": "default"}])
+        assert request.url.path == "/api/projects/1/assets/manifest"
         posts.append({"body": httpx.Response(200, content=request.content).json(), "req": request})
         return httpx.Response(201, json=[])
 

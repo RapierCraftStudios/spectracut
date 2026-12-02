@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/api/clips: gameplay audio events of an asset (#457).
+"""/api/projects/{id}/assets/{id}/audio-events: gameplay audio events of an asset (#457).
 
 The worker upload uses the worker token (same rule as /api/workers and /api/voices uploads) and
 the free-disk floor: a write that would cross it answers 507. Only JSON features arrive here; the
@@ -14,21 +14,20 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import ValidationError
 from sqlmodel import Session
 
+from spectracut.api.assets import scoped_asset
+from spectracut.api.projects import get_workspace
 from spectracut.api.workers import WorkerAuth
 from spectracut.clips import audio_events
-from spectracut.db.models import Asset, AudioEventSpanRead, AudioEventsUpload
+from spectracut.db.models import AudioEventSpanRead, AudioEventsUpload
 from spectracut.db.session import get_session
 from spectracut.ingest import proxy
 
-router = APIRouter(prefix="/api/clips", tags=["clips"])
+router = APIRouter(
+    prefix="/api/projects/{workspace_id}/assets",
+    tags=["clips"],
+    dependencies=[Depends(get_workspace)],
+)
 SessionDep = Annotated[Session, Depends(get_session)]
-
-
-def _asset(session: Session, asset_id: int) -> Asset:
-    asset = session.get(Asset, asset_id)
-    if asset is None:
-        raise HTTPException(status_code=404, detail="asset not found")
-    return asset
 
 
 async def _upload(request: Request) -> tuple[AudioEventsUpload, int]:
@@ -49,9 +48,11 @@ async def _upload(request: Request) -> tuple[AudioEventsUpload, int]:
         ) from None
 
 
-@router.get("/assets/{asset_id}/audio-events", response_model=list[AudioEventSpanRead])
-def get_audio_events(asset_id: int, session: SessionDep) -> list[AudioEventSpanRead]:
-    _asset(session, asset_id)
+@router.get("/{asset_id}/audio-events", response_model=list[AudioEventSpanRead])
+def get_audio_events(
+    workspace_id: int, asset_id: int, session: SessionDep
+) -> list[AudioEventSpanRead]:
+    scoped_asset(session, workspace_id, asset_id)
     spans = audio_events.spans_of(session, asset_id)
     if spans is None:
         raise HTTPException(status_code=404, detail="no audio events for this asset")
@@ -61,9 +62,11 @@ def get_audio_events(asset_id: int, session: SessionDep) -> list[AudioEventSpanR
 # --- worker uploads ----------------------------------------------------------------------------
 
 
-@router.put("/uploads/assets/{asset_id}/audio-events", dependencies=WorkerAuth)
-async def put_audio_events(asset_id: int, request: Request, session: SessionDep) -> dict[str, int]:
-    asset = _asset(session, asset_id)
+@router.put("/{asset_id}/audio-events", dependencies=WorkerAuth)
+async def put_audio_events(
+    workspace_id: int, asset_id: int, request: Request, session: SessionDep
+) -> dict[str, int]:
+    asset = scoped_asset(session, workspace_id, asset_id)
     upload, size = await _upload(request)
     try:
         row = audio_events.store_audio_events(session, asset, upload, size)

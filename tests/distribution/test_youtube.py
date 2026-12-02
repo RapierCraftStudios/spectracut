@@ -29,7 +29,7 @@ def add_transcript(session: Session) -> None:
         {"word": w, "start": i * 0.5, "end": i * 0.5 + 0.4, "confidence": 1.0}
         for i, w in enumerate(["hello", "and", "welcome", "back"])
     ]
-    asset = Asset(path="D:/f/a.mp4", checksum="c" * 64, kind="video")
+    asset = Asset(project_id=1, path="D:/f/a.mp4", checksum="c" * 64, kind="video")
     session.add(asset)
     session.commit()
     session.refresh(asset)

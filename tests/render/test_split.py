@@ -193,11 +193,12 @@ def test_concat_waits_for_every_segment_then_preview_is_queued(
     assert after_concat.output_path == "D:/out/final.mp4"
     preview = session.get(RenderJob, after_concat.preview_job_id)
     assert preview is not None and preview.kind == "proxy"
+    base = f"/api/projects/{project.project_id}/videos/{project.id}/renders/{render.id}"
     assert json.loads(preview.payload) == {
         "render_id": render.id,
         "input": "D:/out/final.mp4",
         "output": f"rw-render-preview-{render.id}.mp4",
-        "upload": f"/api/projects/{project.id}/renders/{render.id}/preview",
+        "upload": f"{base}/preview",
     }
     qa = session.get(RenderJob, after_concat.qa_job_id)
     assert qa is not None and qa.kind == "qa" and qa.required_caps == ""
@@ -206,7 +207,7 @@ def test_concat_waits_for_every_segment_then_preview_is_queued(
         "render_id": render.id,
         "input": "D:/out/final.mp4",
         "output": f"rw-render-qa-{render.id}.json",
-        "upload": f"/api/projects/{project.id}/renders/{render.id}/qa",
+        "upload": f"{base}/qa",
         "content_type": "application/json",
     }
     assert after_concat.qa_status == "pending"

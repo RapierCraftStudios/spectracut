@@ -42,14 +42,14 @@ async function ok<T>(response: Awaited<ReturnType<APIRequestContext["get"]>>): P
 
 /** A project with a render driven to output through the worker endpoints, and a draft for it. */
 async function seedDraft(request: APIRequestContext, title: string): Promise<Pub> {
-  const project = await ok<{ id: number }>(await request.post("/api/projects", { data: { title } }));
+  const project = await ok<{ id: number }>(await request.post("/api/projects/1/videos", { data: { title } }));
   const beat = { name: WORKER, vram_total_mb: 12000, vram_free_mb: 8000, capabilities: ["nvenc"] };
   await ok(await request.post("/api/workers/heartbeat", { data: beat }));
   const render = await ok<{ id: number }>(
-    await request.post(`/api/projects/${project.id}/renders`, { data: { otio: OTIO, output_path: OUT } }),
+    await request.post(`/api/projects/1/videos/${project.id}/renders`, { data: { otio: OTIO, output_path: OUT } }),
   );
   for (let i = 0; i < 10; i++) {
-    const current = await ok<{ status: string }>(await request.get(`/api/projects/${project.id}/renders/${render.id}`));
+    const current = await ok<{ status: string }>(await request.get(`/api/projects/1/videos/${project.id}/renders/${render.id}`));
     if (current.status === "previewing" || current.status === "done") break;
     const job = await request.get(`/api/workers/next?worker=${WORKER}`);
     if (job.status() !== 200) continue;
@@ -61,7 +61,7 @@ async function seedDraft(request: APIRequestContext, title: string): Promise<Pub
     );
   }
   return ok<Pub>(
-    await request.post(`/api/projects/${project.id}/publish`, {
+    await request.post(`/api/projects/1/videos/${project.id}/publish`, {
       data: { render_id: render.id, title, description: "Made on the real stack.", tags: ["e2e"] },
     }),
   );
@@ -70,8 +70,8 @@ async function seedDraft(request: APIRequestContext, title: string): Promise<Pub
 /** A retried run may leave drafts behind; approve them so the empty state is reachable. */
 async function drainWaiting(request: APIRequestContext) {
   for (const status of ["draft", "failed"]) {
-    for (const p of await ok<Pub[]>(await request.get(`/api/publish?status=${status}`))) {
-      await request.post(`/api/publish/${p.id}/approve`, { data: { approved_by: "e2e", payload_hash: p.payload_hash } });
+    for (const p of await ok<Pub[]>(await request.get(`/api/projects/1/publications?status=${status}`))) {
+      await request.post(`/api/projects/1/publications/${p.id}/approve`, { data: { approved_by: "e2e", payload_hash: p.payload_hash } });
     }
   }
 }
@@ -125,7 +125,7 @@ test("approve with the keyboard, schedule, then the queue is empty", async ({ pa
   const live = page.getByRole("region", { name: /^Live/ });
   const liveCard = live.getByTestId(`publication-${now.id}`);
   await expect(liveCard).toContainText(/mock-\d+/);
-  const stored = await ok<{ status: string; remote_id: string }>(await request.get(`/api/publish/${now.id}`));
+  const stored = await ok<{ status: string; remote_id: string }>(await request.get(`/api/projects/1/publications/${now.id}`));
   expect(stored.status).toBe("live");
   expect(stored.remote_id).toMatch(/^mock-\d+$/);
 
@@ -142,7 +142,7 @@ test("the grid shows QA flags per item", async ({ page, request }) => {
   await drainWaiting(request);
   const flagged = await seedDraft(request, `Flagged ${Date.now()}`);
   await ok(
-    await request.put(`/api/projects/${flagged.project_id}/renders/${flagged.render_id}/qa`, {
+    await request.put(`/api/projects/1/videos/${flagged.project_id}/renders/${flagged.render_id}/qa`, {
       data: {
         passed: true,
         music: [{ start: 5, end: 65, source: "caption", action: "flag" }],

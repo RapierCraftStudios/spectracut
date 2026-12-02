@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/api/projects/{id}/edit: build the best-take rough cut, return its OTIO (spike § Route/API map).
+"""/api/projects/{id}/videos/{id}/edit: build the best-take rough cut, return its OTIO.
 
 The cut is built from the script and the word-timed transcripts only (JSON already on the dev
 server); footage is referenced by its path on the capture PC and never read here.
@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
+from spectracut.api.projects import ScopedVideo
 from spectracut.db.models import Asset, ScriptVersion, Transcript, TranscriptWord, Video
 from spectracut.db.session import get_session
 from spectracut.edit import (
@@ -30,7 +31,11 @@ from spectracut.edit import (
 from spectracut.ingest.transcript import transcript_to_read
 from spectracut.script import parse
 
-router = APIRouter(prefix="/api/projects/{project_id}/edit", tags=["edit"])
+router = APIRouter(
+    prefix="/api/projects/{workspace_id}/videos/{project_id}/edit",
+    tags=["edit"],
+    dependencies=ScopedVideo,
+)
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
@@ -76,13 +81,13 @@ def _script_version(session: Session, project_id: int) -> ScriptVersion | None:
 
 
 def _transcripts(
-    session: Session, asset_ids: list[int]
+    session: Session, asset_ids: list[int], workspace_id: int
 ) -> tuple[dict[int, list[TranscriptWord]], dict[int, str]]:
     words: dict[int, list[TranscriptWord]] = {}
     media: dict[int, str] = {}
     for asset_id in dict.fromkeys(asset_ids):
         asset = session.get(Asset, asset_id)
-        if asset is None:
+        if asset is None or asset.project_id != workspace_id:
             raise HTTPException(status_code=404, detail=f"asset {asset_id} not found")
         row = session.get(Transcript, asset.transcript_id) if asset.transcript_id else None
         if row is None:
@@ -96,7 +101,9 @@ def _transcripts(
 
 
 @router.post("", response_model=EditResponse)
-def build_rough_cut(project_id: int, body: EditRequest, session: SessionDep) -> EditResponse:
+def build_rough_cut(
+    workspace_id: int, project_id: int, body: EditRequest, session: SessionDep
+) -> EditResponse:
     """Align the transcripts to the script, pick the best take per line, cut, return OTIO."""
     project = session.get(Video, project_id)
     if project is None:
@@ -110,7 +117,7 @@ def build_rough_cut(project_id: int, body: EditRequest, session: SessionDep) -> 
             status_code=status.HTTP_409_CONFLICT,
             detail=f"script version {version.version} has parse errors",
         )
-    transcripts, media = _transcripts(session, body.asset_ids)
+    transcripts, media = _transcripts(session, body.asset_ids, workspace_id)
     lines = script_lines(result.script)
     takes = score_attempts(align_script(result.script, transcripts), body.retake_marks)
     chosen, missing = pick_best_takes(lines, takes)

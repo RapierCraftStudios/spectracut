@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""WS /api/prompter/{id}/align on the real app with the mock speech engine (issue #7)."""
+"""WS /api/projects/1/videos/{id}/prompter/align with the mock speech engine (#7)."""
 
 from __future__ import annotations
 
@@ -31,10 +31,13 @@ def mock_asr(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _project(client: TestClient, source: str = SCRIPT, *, lock: bool = True) -> int:
-    pid = int(client.post("/api/projects", json={"title": "Voice"}).json()["id"])
-    assert client.put(f"/api/projects/{pid}/script", json={"source": source}).status_code == 201
+    pid = int(client.post("/api/projects/1/videos", json={"title": "Voice"}).json()["id"])
+    assert (
+        client.put(f"/api/projects/1/videos/{pid}/script", json={"source": source}).status_code
+        == 201
+    )
     if lock:
-        assert client.post(f"/api/projects/{pid}/script/lock").status_code == 200
+        assert client.post(f"/api/projects/1/videos/{pid}/script/lock").status_code == 200
     return pid
 
 
@@ -46,7 +49,7 @@ def _start(ws: Any, line_no: int | None = 6, version: int = 1) -> None:
 
 
 def _rejected(client: TestClient, pid: int, start: dict[str, Any]) -> tuple[str, int]:
-    with client.websocket_connect(f"/api/prompter/{pid}/align") as ws:
+    with client.websocket_connect(f"/api/projects/1/videos/{pid}/prompter/align") as ws:
         ws.send_json(start)
         error = ws.receive_json()
         assert error["type"] == "error"
@@ -57,7 +60,7 @@ def _rejected(client: TestClient, pid: int, start: dict[str, Any]) -> tuple[str,
 
 def test_position_follows_the_audio_and_seek_reseeds(client: TestClient) -> None:
     pid = _project(client)
-    with client.websocket_connect(f"/api/prompter/{pid}/align") as ws:
+    with client.websocket_connect(f"/api/projects/1/videos/{pid}/prompter/align") as ws:
         _start(ws, None)  # no line_no: the first spoken line
         ws.send_bytes(WORD)
         first = ws.receive_json()
@@ -81,7 +84,7 @@ def test_position_follows_the_audio_and_seek_reseeds(client: TestClient) -> None
 
 def test_start_line_is_where_listening_begins(client: TestClient) -> None:
     pid = _project(client)
-    with client.websocket_connect(f"/api/prompter/{pid}/align") as ws:
+    with client.websocket_connect(f"/api/projects/1/videos/{pid}/prompter/align") as ws:
         _start(ws, 8)
         ws.send_bytes(WORD)
         assert ws.receive_json()["line_no"] == 8
@@ -89,7 +92,7 @@ def test_start_line_is_where_listening_begins(client: TestClient) -> None:
 
 def test_ping_is_echoed(client: TestClient) -> None:
     pid = _project(client)
-    with client.websocket_connect(f"/api/prompter/{pid}/align") as ws:
+    with client.websocket_connect(f"/api/projects/1/videos/{pid}/prompter/align") as ws:
         _start(ws)
         ws.send_json({"type": "ping", "t": 123.5})
         assert ws.receive_json() == {"type": "pong", "t": 123.5}
@@ -127,7 +130,7 @@ def test_round_trips_are_under_300ms_p95_and_no_audio_hits_disk(
     before = {p.name for p in tmp_path.rglob("*")}
     pings: list[float] = []
     frames: list[float] = []
-    with client.websocket_connect(f"/api/prompter/{pid}/align") as ws:
+    with client.websocket_connect(f"/api/projects/1/videos/{pid}/prompter/align") as ws:
         _start(ws)
         for i in range(50):
             sent = time.perf_counter()

@@ -205,8 +205,8 @@ def action_density(
 # --- queue and storage ------------------------------------------------------------------------
 
 
-def upload_path(asset_id: int) -> str:
-    return f"/api/clips/uploads/assets/{asset_id}/audio-events"
+def upload_path(project_id: int, asset_id: int) -> str:
+    return f"/api/projects/{project_id}/assets/{asset_id}/audio-events"
 
 
 def audioEventsOutput_name(asset_id: int) -> str:
@@ -220,7 +220,7 @@ def enqueue_audio_events(session: Session, asset: Asset) -> int:
         "asset_id": asset.id,
         "input": asset.path,
         "output": audioEventsOutput_name(asset.id),
-        "upload": upload_path(asset.id),
+        "upload": upload_path(asset.project_id, asset.id),
         "content_type": AUDIO_EVENTS_CONTENT_TYPE,
     }
     job = queue.enqueue(

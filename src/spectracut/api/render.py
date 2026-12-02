@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/api/projects/{id}/renders: final renders of an Edit (spike § Route/API map, § Render).
+"""/api/projects/{id}/videos/{id}/renders: final renders of an Edit.
 
 POST takes the Edit's OTIO and an absolute .mp4 path on the capture PC. The render is split
 across the free GPU cards that the picker reports, then concatenated beside that path. The preview
@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlmodel import Session, col, select
 
 from spectracut.api.assets import _sync_chunks
+from spectracut.api.projects import ScopedVideo
 from spectracut.api.script import TextProviderDep
 from spectracut.api.workers import WorkerAuth
 from spectracut.db.models import QAReport, Render, RenderCreate, RenderRead, Video
@@ -27,7 +28,11 @@ from spectracut.qa.review_flags import review_report
 from spectracut.render import registry, split
 from spectracut.render.graph import UnsupportedEdit
 
-router = APIRouter(prefix="/api/projects/{project_id}/renders", tags=["render"])
+router = APIRouter(
+    prefix="/api/projects/{workspace_id}/videos/{project_id}/renders",
+    tags=["render"],
+    dependencies=ScopedVideo,
+)
 SessionDep = Annotated[Session, Depends(get_session)]
 
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { resolveWorkspaceId } from "../api";
 import { FRAME_SAMPLES, VoiceFollow, type VoiceFollowOptions, alignUrl, downsampleToPcm16, p95 } from "./voiceFollow";
 
 class FakeSocket {
@@ -89,10 +90,16 @@ describe("p95", () => {
   });
 });
 
+beforeAll(async () => {
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify([{ id: 1, slug: "default" }])));
+  await resolveWorkspaceId();
+  vi.unstubAllGlobals();
+});
+
 describe("alignUrl", () => {
   it("uses ws for http and wss for https on the page's host", () => {
-    expect(alignUrl(3, { protocol: "http:", host: "127.0.0.1:8765" })).toBe("ws://127.0.0.1:8765/api/prompter/3/align");
-    expect(alignUrl("3", { protocol: "https:", host: "studio.ts.net" })).toBe("wss://studio.ts.net/api/prompter/3/align");
+    expect(alignUrl(3, { protocol: "http:", host: "127.0.0.1:8765" }, 1)).toBe("ws://127.0.0.1:8765/api/projects/1/videos/3/prompter/align");
+    expect(alignUrl("3", { protocol: "https:", host: "studio.ts.net" }, 1)).toBe("wss://studio.ts.net/api/projects/1/videos/3/prompter/align");
   });
 });
 
@@ -101,7 +108,7 @@ describe("VoiceFollow", () => {
     const { follow, onPosition, feed } = setup();
     const started = follow.start({ scriptVersion: 2, lineNo: 12 });
     const socket = FakeSocket.last!;
-    expect(socket.url).toMatch(/\/api\/prompter\/7\/align$/);
+    expect(socket.url).toMatch(/\/api\/projects\/1\/videos\/7\/prompter\/align$/);
     socket.open();
     await started;
     expect(follow.current).toBe("listening");

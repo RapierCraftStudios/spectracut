@@ -240,6 +240,7 @@ def test_only_the_needed_sections_are_queued_as_worker_jobs(
         first = windows[0]
         s.add(
             Asset(
+                project_id=1,
                 path="D:/vods/first.mp4",
                 checksum=yt.asset_checksum(vod.vod_id, "section", *first),
                 kind="broll",
@@ -269,6 +270,7 @@ def test_section_media_maps_windows_to_fetched_paths(client: TestClient, allow: 
         for a, b in windows:
             s.add(
                 Asset(
+                    project_id=1,
                     path=f"D:/vods/{a:g}.mp4",
                     checksum=yt.asset_checksum(vod.vod_id, "section", a, b),
                     kind="broll",

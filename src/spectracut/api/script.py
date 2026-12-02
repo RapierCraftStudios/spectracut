@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/api/projects/{id}/script: versioned storage, parse, lock, generate (spike § Route/API map)."""
+"""/api/projects/{id}/videos/{id}/script: versioned storage, parse, lock, generate."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
+from spectracut.api.projects import ScopedVideo
 from spectracut.db.models import ScriptPut, ScriptVersion, ScriptVersionRead, Video
 from spectracut.db.session import get_engine, get_session
 from spectracut.providers.base import ProviderError, TextProvider
@@ -20,7 +21,11 @@ from spectracut.providers.registry import Service, get_provider
 from spectracut.script import ParseResult, Script, ScriptError, parse
 from spectracut.writer.script_writer import DraftScript, WriterError, write_steps
 
-router = APIRouter(prefix="/api/projects/{project_id}/script", tags=["script"])
+router = APIRouter(
+    prefix="/api/projects/{workspace_id}/videos/{project_id}/script",
+    tags=["script"],
+    dependencies=ScopedVideo,
+)
 SessionDep = Annotated[Session, Depends(get_session)]
 
 

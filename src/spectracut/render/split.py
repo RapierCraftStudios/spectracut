@@ -5,7 +5,8 @@
 splits the timeline into that many segments, at most two, and queues one ``render`` job per
 segment. ``advance`` runs on every job completion. When all segments are done it queues one concat
 job. When the concat is done it records the output (on the capture PC, next to the segments) and
-queues a preview proxy, which the worker uploads to ``/api/projects/{id}/renders/{rid}/preview``,
+queues a preview proxy, which the worker uploads to
+``/api/projects/{ws}/videos/{id}/renders/{rid}/preview``,
 and then a media QA job, whose JSON report the worker uploads to ``.../renders/{rid}/qa``. The QA
 verdict lives in ``Render.qa_status`` beside the render lifecycle, not in it.
 """
@@ -238,12 +239,18 @@ def _segment_done(session: Session, render: Render) -> None:
     session.commit()
 
 
-def preview_upload_path(render: Render) -> str:
-    return f"/api/projects/{render.project_id}/renders/{render.id}/preview"
+def _render_base(session: Session, render: Render) -> str:
+    video = session.get(Video, render.project_id)
+    assert video is not None
+    return f"/api/projects/{video.project_id}/videos/{render.project_id}/renders/{render.id}"
 
 
-def qa_upload_path(render: Render) -> str:
-    return f"/api/projects/{render.project_id}/renders/{render.id}/qa"
+def preview_upload_path(session: Session, render: Render) -> str:
+    return f"{_render_base(session, render)}/preview"
+
+
+def qa_upload_path(session: Session, render: Render) -> str:
+    return f"{_render_base(session, render)}/qa"
 
 
 QA_PENDING = "pending"
@@ -266,7 +273,7 @@ def _concat_done(session: Session, render: Render, output: str) -> None:
         "render_id": render.id,
         "input": output,
         "output": f"rw-render-preview-{render.id}.mp4",
-        "upload": preview_upload_path(render),
+        "upload": preview_upload_path(session, render),
     }
     job = queue.enqueue(session, JobKind.proxy, payload)
     render.preview_job_id = job.id
@@ -274,7 +281,7 @@ def _concat_done(session: Session, render: Render, output: str) -> None:
         "render_id": render.id,
         "input": output,
         "output": f"rw-render-qa-{render.id}.json",
-        "upload": qa_upload_path(render),
+        "upload": qa_upload_path(session, render),
         "content_type": "application/json",
     }
     qa_job = queue.enqueue(session, JobKind.qa, qa_payload, required_caps=())

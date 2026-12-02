@@ -41,6 +41,26 @@ class ProjectBase(SQLModel):
     sources: str = Field(default="[]", sa_type=Text)
 
 
+class ProjectCreate(ProjectBase):
+    pass
+
+
+class ProjectUpdate(SQLModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    voice_guide: str | None = None
+    house_style: str | None = None
+    audience: str | None = None
+    goals: str | None = None
+    platform_accounts: str | None = None
+    sources: str | None = None
+
+
+class ProjectRead(ProjectBase):
+    id: int
+    slug: str
+    created_at: datetime
+
+
 class Project(ProjectBase, table=True):
     """One brand workspace. Every Video sits under one; migration 0015 makes the default one."""
 
@@ -266,6 +286,7 @@ class Asset(SQLModel, table=True):
     __table_args__ = (UniqueConstraint("host", "path", name="uq_asset_host_path"),)
 
     id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
     host: str = Field(default="", max_length=128)
     path: str = Field(index=True, max_length=1024)
     checksum: str = Field(index=True, unique=True, max_length=64)
@@ -314,6 +335,7 @@ class AssetManifest(SQLModel):
 
 class AssetRead(SQLModel):
     id: int
+    project_id: int
     host: str
     path: str
     checksum: str

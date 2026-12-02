@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/api/publish: the approval queue (spike § Route/API map, § Guardrails).
+"""/api/projects/{id}/publications: the approval queue (spike § Route/API map, § Guardrails).
 
 A draft holds the exact payload that will be sent. Approving it records who approved, when and
 the payload hash the client displayed, then sends it through the YouTube adapter; a hash that no
@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 from sqlmodel import Session, col, select
 
 from spectracut.api.edit import _script_version
+from spectracut.api.projects import ScopedVideo, get_workspace
 from spectracut.db.models import (
     ApprovalCreate,
     ApprovalRead,
@@ -37,8 +38,16 @@ from spectracut.providers.registry import Service, get_provider
 from spectracut.render import registry
 from spectracut.script import parse
 
-router = APIRouter(prefix="/api/publish", tags=["publish"])
-drafts = APIRouter(prefix="/api/projects/{project_id}/publish", tags=["publish"])
+router = APIRouter(
+    prefix="/api/projects/{workspace_id}/publications",
+    tags=["publish"],
+    dependencies=[Depends(get_workspace)],
+)
+drafts = APIRouter(
+    prefix="/api/projects/{workspace_id}/videos/{project_id}/publish",
+    tags=["publish"],
+    dependencies=ScopedVideo,
+)
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
@@ -59,9 +68,10 @@ def beat_titles(session: Session, project_id: int) -> dict[str, str]:
     return {b.slug: (b.intent or b.type).strip() for b in result.script.beats if b.intent or b.type}
 
 
-def _publication(session: Session, publication_id: int) -> Publication:
+def _publication(session: Session, workspace_id: int, publication_id: int) -> Publication:
     publication = session.get(Publication, publication_id)
-    if publication is None:
+    video = session.get(Video, publication.project_id) if publication is not None else None
+    if publication is None or video is None or video.project_id != workspace_id:
         raise HTTPException(status_code=404, detail="publication not found")
     return publication
 
@@ -84,6 +94,8 @@ def qa_flags(render: Render | None) -> list[QAFlag]:
 def to_read(session: Session, publication: Publication) -> PublicationRead:
     render = session.get(Render, publication.render_id)
     has_preview = render is not None and bool(render.preview_path)
+    video = session.get(Video, publication.project_id)
+    workspace_id = video.project_id if video is not None else 0
     return PublicationRead(
         id=publication.id or 0,
         project_id=publication.project_id,
@@ -102,7 +114,11 @@ def to_read(session: Session, publication: Publication) -> PublicationRead:
             for a in queue.approvals(session, publication)
         ],
         diff=queue.diff(session, publication),
-        preview_url=f"/api/publish/{publication.id}/preview" if has_preview else None,
+        preview_url=(
+            f"/api/projects/{workspace_id}/publications/{publication.id}/preview"
+            if has_preview
+            else None
+        ),
         qa_flags=qa_flags(render),
     )
 
@@ -115,9 +131,7 @@ def _build(session: Session, render: Render, fields: PublicationFields) -> dict[
 def create_publication(
     project_id: int, body: PublicationCreate, session: SessionDep
 ) -> PublicationRead:
-    """A draft upload of one of the project's renders, waiting for approval."""
-    if session.get(Video, project_id) is None:
-        raise HTTPException(status_code=404, detail="project not found")
+    """A draft upload of one of the video's renders, waiting for approval."""
     render = session.get(Render, body.render_id)
     if render is None or render.project_id != project_id:
         raise HTTPException(status_code=404, detail="render not found")
@@ -130,26 +144,33 @@ def create_publication(
 
 
 @router.get("", response_model=list[PublicationRead])
-def list_publications(session: SessionDep, status: str | None = None) -> list[PublicationRead]:
+def list_publications(
+    workspace_id: int, session: SessionDep, status: str | None = None
+) -> list[PublicationRead]:
     queue.refresh_live(session, registry.utcnow())
-    query = select(Publication).order_by(col(Publication.id))
+    query = (
+        select(Publication)
+        .join(Video, col(Video.id) == col(Publication.project_id))
+        .where(Video.project_id == workspace_id)
+        .order_by(col(Publication.id))
+    )
     if status:
         query = query.where(Publication.status == status)
     return [to_read(session, p) for p in session.exec(query).all()]
 
 
 @router.get("/{publication_id}", response_model=PublicationRead)
-def get_publication(publication_id: int, session: SessionDep) -> PublicationRead:
+def get_publication(workspace_id: int, publication_id: int, session: SessionDep) -> PublicationRead:
     queue.refresh_live(session, registry.utcnow())
-    return to_read(session, _publication(session, publication_id))
+    return to_read(session, _publication(session, workspace_id, publication_id))
 
 
 @router.put("/{publication_id}", response_model=PublicationRead)
 def update_publication(
-    publication_id: int, body: PublicationUpdate, session: SessionDep
+    workspace_id: int, publication_id: int, body: PublicationUpdate, session: SessionDep
 ) -> PublicationRead:
     """Edit a draft (or a failed upload, which goes back to draft); the payload is re-hashed."""
-    publication = _publication(session, publication_id)
+    publication = _publication(session, workspace_id, publication_id)
     render = session.get(Render, publication.render_id)
     if render is None:
         raise HTTPException(status_code=404, detail="render not found")
@@ -167,10 +188,14 @@ def update_publication(
 
 @router.post("/{publication_id}/approve", response_model=PublicationRead)
 def approve_publication(
-    publication_id: int, body: ApprovalCreate, session: SessionDep, provider: YouTubeDep
+    workspace_id: int,
+    publication_id: int,
+    body: ApprovalCreate,
+    session: SessionDep,
+    provider: YouTubeDep,
 ) -> PublicationRead:
     """Record the approval of the displayed payload hash, then upload (or schedule) it."""
-    publication = _publication(session, publication_id)
+    publication = _publication(session, workspace_id, publication_id)
     try:
         publication = queue.approve(
             session, publication, body.approved_by, body.payload_hash, registry.utcnow(), provider
@@ -184,10 +209,10 @@ def approve_publication(
 
 @router.post("/{publication_id}/retry", response_model=PublicationRead)
 def retry_publication(
-    publication_id: int, session: SessionDep, provider: YouTubeDep
+    workspace_id: int, publication_id: int, session: SessionDep, provider: YouTubeDep
 ) -> PublicationRead:
     """Send a failed upload again under its existing approval."""
-    publication = _publication(session, publication_id)
+    publication = _publication(session, workspace_id, publication_id)
     try:
         publication = queue.retry(session, publication, provider, registry.utcnow())
     except queue.QueueConflict as e:
@@ -198,9 +223,9 @@ def retry_publication(
 
 
 @router.get("/{publication_id}/preview", include_in_schema=False)
-def preview(publication_id: int, session: SessionDep) -> FileResponse:
+def preview(workspace_id: int, publication_id: int, session: SessionDep) -> FileResponse:
     """The render's preview proxy (never raw footage)."""
-    publication = _publication(session, publication_id)
+    publication = _publication(session, workspace_id, publication_id)
     render = session.get(Render, publication.render_id)
     if render is None or not render.preview_path or not Path(render.preview_path).is_file():
         raise HTTPException(status_code=404, detail="no preview yet")

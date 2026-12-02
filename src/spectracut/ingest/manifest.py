@@ -13,6 +13,8 @@ from pathlib import PurePath, PureWindowsPath
 from sqlmodel import Session, select
 
 from spectracut.db.models import (
+    DEFAULT_PROJECT_NAME,
+    DEFAULT_PROJECT_SLUG,
     TRANSCRIBE_KINDS,
     VIDEO_KINDS,
     Asset,
@@ -20,6 +22,7 @@ from spectracut.db.models import (
     AssetManifest,
     AssetRead,
     AssetSource,
+    Project,
 )
 from spectracut.ingest import proxy, transcript
 
@@ -55,14 +58,38 @@ def classify_kind(
     return AssetKind.broll
 
 
-def ingest_manifest(session: Session, manifest: AssetManifest) -> list[Asset]:
-    """Upsert one Asset per entry; queue a proxy for video and a transcript for camera/screen."""
+class ProjectConflict(ValueError):
+    """The file (checksum) already belongs to another project."""
+
+
+def default_project_id(session: Session) -> int:
+    """The default workspace project's id, created if missing (migration 0015 normally makes it)."""
+    project = session.exec(select(Project).where(Project.slug == DEFAULT_PROJECT_SLUG)).first()
+    if project is None:
+        project = Project(name=DEFAULT_PROJECT_NAME, slug=DEFAULT_PROJECT_SLUG)
+        session.add(project)
+        session.commit()
+        session.refresh(project)
+    assert project.id is not None
+    return project.id
+
+
+def ingest_manifest(session: Session, manifest: AssetManifest, project_id: int) -> list[Asset]:
+    """Upsert one Asset per entry under a project; queue a proxy for video, a transcript for camera.
+
+    Checksums are unique across the server, so a file that another project already owns raises
+    ProjectConflict instead of being shared or moved.
+    """
     out: list[Asset] = []
     for entry in manifest.entries:
         asset = session.exec(select(Asset).where(Asset.checksum == entry.checksum)).first()
+        if asset is not None and asset.project_id != project_id:
+            raise ProjectConflict(f"checksum {entry.checksum} belongs to another project")
         same_path = session.exec(
             select(Asset).where(Asset.host == entry.host, Asset.path == entry.path)
         ).first()
+        if same_path is not None and same_path.project_id != project_id:
+            raise ProjectConflict(f"{entry.host}:{entry.path} belongs to another project")
         if asset is None and same_path is not None:
             # The file at this path was replaced: new content, so a new proxy and transcript.
             asset = same_path
@@ -75,6 +102,7 @@ def ingest_manifest(session: Session, manifest: AssetManifest) -> list[Asset]:
             session.flush()
         if asset is None:
             asset = Asset(
+                project_id=project_id,
                 path=entry.path,
                 checksum=entry.checksum,
                 kind=entry.kind.value,
@@ -105,6 +133,7 @@ def asset_to_read(asset: Asset) -> AssetRead:
     assert asset.id is not None
     return AssetRead(
         id=asset.id,
+        project_id=asset.project_id,
         host=asset.host,
         path=asset.path,
         checksum=asset.checksum,

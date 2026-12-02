@@ -402,6 +402,7 @@ def asset_id(tmp_db: str) -> int:
     words = mission_words(duration)
     with Session(get_engine()) as s:
         asset = Asset(
+            project_id=1,
             host="mrdubey",
             path="D:\\isd\\m.mp4",
             checksum="f" * 64,

@@ -34,7 +34,11 @@ def say(text: str, at: float) -> list[TranscriptWord]:
 def add_asset(n: int, words: list[TranscriptWord] | None) -> int:
     with Session(get_engine()) as session:
         asset = Asset(
-            host="mrdubey", path=f"D:/footage/{n}.mp4", checksum=f"{n:064x}", kind="camera"
+            project_id=1,
+            host="mrdubey",
+            path=f"D:/footage/{n}.mp4",
+            checksum=f"{n:064x}",
+            kind="camera",
         )
         session.add(asset)
         session.commit()
@@ -57,9 +61,12 @@ def add_asset(n: int, words: list[TranscriptWord] | None) -> int:
 
 
 def project(client: TestClient, script: str | None = SCRIPT) -> int:
-    pid = int(client.post("/api/projects", json={"title": "Edit test"}).json()["id"])
+    pid = int(client.post("/api/projects/1/videos", json={"title": "Edit test"}).json()["id"])
     if script is not None:
-        assert client.put(f"/api/projects/{pid}/script", json={"source": script}).status_code == 201
+        assert (
+            client.put(f"/api/projects/1/videos/{pid}/script", json={"source": script}).status_code
+            == 201
+        )
     return pid
 
 
@@ -75,7 +82,7 @@ def footage() -> list[TranscriptWord]:
 def test_post_edit_builds_a_rough_cut_and_returns_otio(client: TestClient) -> None:
     pid = project(client)
     asset_id = add_asset(1, footage())
-    response = client.post(f"/api/projects/{pid}/edit", json={"asset_ids": [asset_id]})
+    response = client.post(f"/api/projects/1/videos/{pid}/edit", json={"asset_ids": [asset_id]})
     assert response.status_code == 200, response.text
     body = response.json()
     assert [(t["beat"], t["start"]) for t in body["takes"]] == [("hook", 10.0), ("cta", 15.0)]
@@ -93,7 +100,7 @@ def test_retake_marks_change_the_chosen_take(client: TestClient) -> None:
     asset_id = add_asset(1, footage())
     marks = [{"asset_id": asset_id, "at": 12.6}]
     body = client.post(
-        f"/api/projects/{pid}/edit", json={"asset_ids": [asset_id], "retake_marks": marks}
+        f"/api/projects/1/videos/{pid}/edit", json={"asset_ids": [asset_id], "retake_marks": marks}
     ).json()
     assert body["takes"][0]["start"] == 5.0
 
@@ -101,11 +108,17 @@ def test_retake_marks_change_the_chosen_take(client: TestClient) -> None:
 def test_edit_errors(client: TestClient) -> None:
     good = add_asset(1, footage())
     no_words = add_asset(2, None)
-    assert client.post("/api/projects/999/edit", json={"asset_ids": [good]}).status_code == 404
+    assert (
+        client.post("/api/projects/1/videos/999/edit", json={"asset_ids": [good]}).status_code
+        == 404
+    )
     bare = project(client, script=None)
-    assert client.post(f"/api/projects/{bare}/edit", json={"asset_ids": [good]}).status_code == 409
+    assert (
+        client.post(f"/api/projects/1/videos/{bare}/edit", json={"asset_ids": [good]}).status_code
+        == 409
+    )
     pid = project(client)
-    url = f"/api/projects/{pid}/edit"
+    url = f"/api/projects/1/videos/{pid}/edit"
     assert client.post(url, json={"asset_ids": [no_words]}).status_code == 422
     assert client.post(url, json={"asset_ids": [12345]}).status_code == 404
     assert client.post(url, json={"asset_ids": []}).status_code == 422

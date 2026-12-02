@@ -4,7 +4,8 @@
 A transcribe job runs where the footage is (a GPU worker picked by the picker, or a CPU worker
 when no GPU worker could run it). The job writes word-timed JSON
 (host/spectracut_host/worker/jobs/transcribe.py) and the worker uploads it to
-/api/assets/{id}/transcript. Only that JSON reaches the dev server, behind the free-disk floor;
+/api/projects/{pid}/assets/{id}/transcript.
+Only that JSON reaches the dev server, behind the free-disk floor;
 audio and footage never do.
 """
 
@@ -83,7 +84,7 @@ def enqueue_transcribe(session: Session, asset: Asset) -> int:
         "asset_id": asset.id,
         "input": asset.path,
         "output": transcript_name(asset.id),
-        "upload": f"/api/assets/{asset.id}/transcript",
+        "upload": f"/api/projects/{asset.project_id}/assets/{asset.id}/transcript",
         "content_type": TRANSCRIPT_CONTENT_TYPE,
     }
     job = queue.enqueue(session, JobKind.transcribe, payload, min_vram_mb=TRANSCRIBE_MIN_VRAM_MB)

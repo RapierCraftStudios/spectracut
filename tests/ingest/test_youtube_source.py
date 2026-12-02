@@ -223,7 +223,7 @@ def test_ok_audio_becomes_a_youtube_asset_queued_for_transcription(
         job = s.get(RenderJob, asset.transcript_job_id)
         assert job is not None and job.kind == JobKind.transcribe
         assert json.loads(job.payload)["input"] == "D:/vods/vod00000001.audio.opus"
-    detail = client.get(f"/api/assets/{asset.id}").json()
+    detail = client.get(f"/api/projects/1/assets/{asset.id}").json()
     assert detail["source"] == "youtube" and detail["vod_id"] == "vod00000001"
 
 
@@ -302,6 +302,6 @@ def test_local_manifest_assets_are_source_local(client: TestClient) -> None:
         "kind": "camera",
         "duration_s": 3.0,
     }
-    body = client.post("/api/assets/manifest", json={"entries": [entry]}).json()
+    body = client.post("/api/projects/1/assets/manifest", json={"entries": [entry]}).json()
     assert body[0]["source"] == "local" and body[0]["vod_id"] is None
     assert body[0]["no_audio"] is False

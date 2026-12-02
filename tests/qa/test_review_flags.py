@@ -55,7 +55,7 @@ def session() -> Iterator[Session]:
 
 def add_transcript(session: Session, path: str, words: list[tuple[str, float, float]]) -> None:
     rows = [{"word": w, "start": s, "end": e, "confidence": 1.0} for w, s, e in words]
-    asset = Asset(path=path, checksum=path[-5:].ljust(64, "0"), kind="video")
+    asset = Asset(project_id=1, path=path, checksum=path[-5:].ljust(64, "0"), kind="video")
     session.add(asset)
     session.commit()
     session.refresh(asset)

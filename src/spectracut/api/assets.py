@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/api/assets: watcher manifests, proxy uploads and the asset list (spike § Route/API map).
+"""/api/projects/{id}/assets: watcher manifests, proxy uploads and the asset list.
 
 Manifest, proxy and transcript uploads use the worker token (same rule as /api/workers). Proxy
 uploads go through the disk budget and free-disk floor, transcripts through the floor; a write
-that would cross either answers 507. GET /api/assets/{id} is the asset view, with its transcript.
+that would cross either answers 507. GET .../assets/{id} is the asset view, with its transcript.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import ValidationError
 from sqlmodel import Session, col, select
 
+from spectracut.api.projects import get_workspace
 from spectracut.api.workers import WorkerAuth
 from spectracut.db.models import (
     Asset,
@@ -29,13 +30,27 @@ from spectracut.db.session import get_session
 from spectracut.ingest import manifest as manifest_mod
 from spectracut.ingest import proxy, transcript
 
-router = APIRouter(prefix="/api/assets", tags=["assets"])
+router = APIRouter(
+    prefix="/api/projects/{workspace_id}/assets",
+    tags=["assets"],
+    dependencies=[Depends(get_workspace)],
+)
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
+def scoped_asset(session: Session, workspace_id: int, asset_id: int) -> Asset:
+    """The asset, or 404 when it does not exist or belongs to another project."""
+    asset = session.get(Asset, asset_id)
+    if asset is None or asset.project_id != workspace_id:
+        raise HTTPException(status_code=404, detail="asset not found")
+    return asset
+
+
 @router.get("", response_model=list[AssetRead])
-def list_assets(session: SessionDep) -> list[AssetRead]:
-    rows = session.exec(select(Asset).order_by(col(Asset.id))).all()
+def list_assets(workspace_id: int, session: SessionDep) -> list[AssetRead]:
+    rows = session.exec(
+        select(Asset).where(Asset.project_id == workspace_id).order_by(col(Asset.id))
+    ).all()
     return [manifest_mod.asset_to_read(a) for a in rows]
 
 
@@ -45,9 +60,13 @@ def list_assets(session: SessionDep) -> list[AssetRead]:
     status_code=status.HTTP_201_CREATED,
     dependencies=WorkerAuth,
 )
-def post_manifest(body: AssetManifest, session: SessionDep) -> list[AssetRead]:
+def post_manifest(workspace_id: int, body: AssetManifest, session: SessionDep) -> list[AssetRead]:
     """The watcher reports stable, checksummed footage; proxies are queued for video."""
-    return [manifest_mod.asset_to_read(a) for a in manifest_mod.ingest_manifest(session, body)]
+    try:
+        assets = manifest_mod.ingest_manifest(session, body, workspace_id)
+    except manifest_mod.ProjectConflict as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from None
+    return [manifest_mod.asset_to_read(a) for a in assets]
 
 
 def _sync_chunks(stream: AsyncIterator[bytes]) -> Iterator[bytes]:
@@ -64,11 +83,11 @@ def _sync_chunks(stream: AsyncIterator[bytes]) -> Iterator[bytes]:
 
 
 @router.put("/{asset_id}/proxy", response_model=AssetRead, dependencies=WorkerAuth)
-async def put_proxy(asset_id: int, request: Request, session: SessionDep) -> AssetRead:
+async def put_proxy(
+    workspace_id: int, asset_id: int, request: Request, session: SessionDep
+) -> AssetRead:
     """A worker uploads the proxy it encoded; written under the budget, aborted below the floor."""
-    asset = session.get(Asset, asset_id)
-    if asset is None:
-        raise HTTPException(status_code=404, detail="asset not found")
+    asset = scoped_asset(session, workspace_id, asset_id)
     budget = proxy.ProxyBudget.from_env()
     chunks = _sync_chunks(request.stream().__aiter__())
     try:
@@ -95,20 +114,18 @@ def _detail(session: Session, asset: Asset) -> AssetDetail:
 
 
 @router.get("/{asset_id}", response_model=AssetDetail)
-def get_asset(asset_id: int, session: SessionDep) -> AssetDetail:
+def get_asset(workspace_id: int, asset_id: int, session: SessionDep) -> AssetDetail:
     """The asset view: metadata, proxy, and the word-timed transcript once it is done."""
-    asset = session.get(Asset, asset_id)
-    if asset is None:
-        raise HTTPException(status_code=404, detail="asset not found")
+    asset = scoped_asset(session, workspace_id, asset_id)
     return _detail(session, asset)
 
 
 @router.put("/{asset_id}/transcript", response_model=AssetDetail, dependencies=WorkerAuth)
-async def put_transcript(asset_id: int, request: Request, session: SessionDep) -> AssetDetail:
+async def put_transcript(
+    workspace_id: int, asset_id: int, request: Request, session: SessionDep
+) -> AssetDetail:
     """A worker uploads the transcript JSON its transcribe job wrote; checked against the floor."""
-    asset = session.get(Asset, asset_id)
-    if asset is None:
-        raise HTTPException(status_code=404, detail="asset not found")
+    asset = scoped_asset(session, workspace_id, asset_id)
     body = bytearray()
     async for chunk in request.stream():
         body += chunk

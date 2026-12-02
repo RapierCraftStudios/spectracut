@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetWorkspace } from "../api";
 import type { Publication } from "../api";
 import { ApprovalsRoute } from "./approvals";
 
@@ -24,23 +25,29 @@ function publication(over: Partial<Publication> = {}): Publication {
       { field: "title", before: null, after: "My video" },
       { field: "tags", before: ["a"], after: ["a", "b"] },
     ],
-    preview_url: "/api/publish/1/preview",
+    preview_url: "/api/projects/1/publications/1/preview",
     ...over,
   };
 }
 
 type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
+const WORKSPACES = () => ok([{ id: 1, slug: "default" }]);
+
 function stubFetch(handler: Handler) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => handler(url, init));
-  vi.stubGlobal("fetch", fetchMock);
+  // The workspace lookup stays out of the mock, so tests only see their own calls.
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url === "/api/projects" ? Promise.resolve(WORKSPACES()) : fetchMock(url, init),
+  );
   return fetchMock;
 }
 
 const ok = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 function calls(fetchMock: ReturnType<typeof stubFetch>) {
-  return fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? "GET"} ${url}`);
+  return fetchMock.mock.calls
+    .map(([url, init]) => `${init?.method ?? "GET"} ${url}`);
 }
 
 function setOnline(value: boolean) {
@@ -48,6 +55,7 @@ function setOnline(value: boolean) {
 }
 
 beforeEach(() => {
+  resetWorkspace();
   window.localStorage.clear();
   window.localStorage.setItem("spectracut.approver", "yash");
   setOnline(true);
@@ -84,7 +92,7 @@ describe("ApprovalsRoute", () => {
       "tagsChangeda" + "a, b",
     ]);
     const preview = screen.getByRole("region", { name: "Preview" });
-    expect(preview.querySelector("video")?.getAttribute("src")).toBe("/api/publish/1/preview");
+    expect(preview.querySelector("video")?.getAttribute("src")).toBe("/api/projects/1/publications/1/preview");
     expect(within(preview).getByRole("heading", { name: "My video" })).toBeTruthy();
   });
 
@@ -116,15 +124,15 @@ describe("ApprovalsRoute", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("heading").textContent).toBe("Publish on YouTube?");
-    expect(calls(fetchMock)).toEqual(["GET /api/publish"]); // nothing sent yet
+    expect(calls(fetchMock)).toEqual(["GET /api/projects/1/publications"]); // nothing sent yet
 
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(calls(fetchMock)).toEqual(["GET /api/publish"]);
+    expect(calls(fetchMock)).toEqual(["GET /api/projects/1/publications"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm publish" }));
-    await waitFor(() => expect(calls(fetchMock)).toContain("POST /api/publish/1/approve"));
+    await waitFor(() => expect(calls(fetchMock)).toContain("POST /api/projects/1/publications/1/approve"));
     const body = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as Record<string, string>;
     expect(body).toEqual({ approved_by: "yash", payload_hash: "a".repeat(64) });
     const liveGroup = screen.getByRole("region", { name: /^Live/ });
@@ -148,8 +156,8 @@ describe("ApprovalsRoute", () => {
     fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
     expect(within(screen.getByRole("dialog")).getByRole("heading").textContent).toBe("Schedule on YouTube?");
     fireEvent.click(screen.getByRole("button", { name: "Confirm schedule" }));
-    await waitFor(() => expect(calls(fetchMock)).toContain("POST /api/publish/1/approve"));
-    expect(calls(fetchMock).slice(1)).toEqual(["PUT /api/publish/1", "POST /api/publish/1/approve"]);
+    await waitFor(() => expect(calls(fetchMock)).toContain("POST /api/projects/1/publications/1/approve"));
+    expect(calls(fetchMock).slice(1)).toEqual(["PUT /api/projects/1/publications/1", "POST /api/projects/1/publications/1/approve"]);
     const put = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as { publish_at: string };
     expect(put.publish_at).toBe(new Date("2030-01-01T10:00").toISOString());
     const approve = JSON.parse(String(fetchMock.mock.calls[2][1]?.body)) as { payload_hash: string };
@@ -166,7 +174,7 @@ describe("ApprovalsRoute", () => {
     const card = await screen.findByTestId("publication-1");
     expect(within(card).getByRole("alert").textContent).toContain("quotaExceeded: daily upload limit reached");
     fireEvent.click(within(card).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(calls(fetchMock)).toContain("POST /api/publish/1/retry"));
+    await waitFor(() => expect(calls(fetchMock)).toContain("POST /api/projects/1/publications/1/retry"));
     const liveGroup = screen.getByRole("region", { name: /^Live/ });
     expect(await within(liveGroup).findByTestId("publication-1")).toBeTruthy();
   });

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""WS /api/prompter/{id}/align: mic audio in, script position out (spike § Route/API map).
+"""WS /api/projects/{id}/videos/{id}/prompter/align: mic audio in, script position out.
 
 Protocol, after the socket opens:
 - the client's first frame is text `{"type": "start", "script_version": N, "line_no": L}`;
@@ -28,7 +28,9 @@ from spectracut.prompter.align import Position, ScriptAligner, spoken_lines
 from spectracut.prompter.asr import AsrUnavailable, StreamingAsr, make_asr
 from spectracut.script import parse
 
-router = APIRouter(prefix="/api/prompter/{project_id}", tags=["prompter"])
+router = APIRouter(
+    prefix="/api/projects/{workspace_id}/videos/{project_id}/prompter", tags=["prompter"]
+)
 
 
 class AlignClose(Exception):
@@ -38,9 +40,10 @@ class AlignClose(Exception):
         self.error = error
 
 
-def _locked_source(project_id: int, script_version: int) -> str:
+def _locked_source(workspace_id: int, project_id: int, script_version: int) -> str:
     with Session(get_engine()) as session:
-        if session.get(Video, project_id) is None:
+        video = session.get(Video, project_id)
+        if video is None or video.project_id != workspace_id:
             raise AlignClose(4404, "project_not_found")
         row = session.exec(
             select(ScriptVersion).where(
@@ -89,11 +92,13 @@ def _position(position: Position, started: float) -> dict[str, Any]:
     }
 
 
-async def _open(websocket: WebSocket, project_id: int) -> tuple[ScriptAligner, StreamingAsr]:
+async def _open(
+    websocket: WebSocket, workspace_id: int, project_id: int
+) -> tuple[ScriptAligner, StreamingAsr]:
     start = _message(await websocket.receive_text())
     if start.get("type") != "start":
         raise AlignClose(4400, "expected_start")
-    source = _locked_source(project_id, _int(start, "script_version"))
+    source = _locked_source(workspace_id, project_id, _int(start, "script_version"))
     lines = spoken_lines(parse(source).script)
     if not lines:
         raise AlignClose(4422, "no_spoken_lines")
@@ -108,10 +113,10 @@ async def _open(websocket: WebSocket, project_id: int) -> tuple[ScriptAligner, S
 
 
 @router.websocket("/align")
-async def align(websocket: WebSocket, project_id: int) -> None:
+async def align(websocket: WebSocket, workspace_id: int, project_id: int) -> None:
     await websocket.accept()
     try:
-        aligner, asr = await _open(websocket, project_id)
+        aligner, asr = await _open(websocket, workspace_id, project_id)
         while True:
             frame = await websocket.receive()
             if frame["type"] == "websocket.disconnect":

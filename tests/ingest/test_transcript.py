@@ -89,20 +89,20 @@ def test_words_from_whisperx_and_faster_whisper_shapes() -> None:
 
 
 def test_upload_rejects_bad_timings_and_confidence(client: TestClient) -> None:
-    (asset,) = client.post("/api/assets/manifest", json={"entries": [SCREEN]}).json()
-    url = f"/api/assets/{asset['id']}/transcript"
+    (asset,) = client.post("/api/projects/1/assets/manifest", json={"entries": [SCREEN]}).json()
+    url = f"/api/projects/1/assets/{asset['id']}/transcript"
     backwards = {**UPLOAD, "words": [{"word": "a", "start": 2.0, "end": 1.0, "confidence": 0.5}]}
     too_sure = {**UPLOAD, "words": [{"word": "a", "start": 0.0, "end": 1.0, "confidence": 1.5}]}
     no_conf = {**UPLOAD, "words": [{"word": "a", "start": 0.0, "end": 1.0}]}
     for bad in (backwards, too_sure, no_conf):
         assert client.put(url, json=bad).status_code == 422
     assert client.put(url, content=b"not json").status_code == 422
-    assert client.get(f"/api/assets/{asset['id']}").json()["transcript"] is None
+    assert client.get(f"/api/projects/1/assets/{asset['id']}").json()["transcript"] is None
 
 
 def test_stored_transcript_round_trips_words(client: TestClient) -> None:
-    (asset,) = client.post("/api/assets/manifest", json={"entries": [SCREEN]}).json()
-    url = f"/api/assets/{asset['id']}/transcript"
+    (asset,) = client.post("/api/projects/1/assets/manifest", json={"entries": [SCREEN]}).json()
+    url = f"/api/projects/1/assets/{asset['id']}/transcript"
     r = client.put(url, json={**UPLOAD, "words": WORDS})
     assert r.status_code == 200, r.text
     first = r.json()["transcript"]
@@ -199,7 +199,7 @@ def test_manifest_queues_transcribe_for_camera_and_screen_only(client: TestClien
         {**SCREEN, "kind": kind, "path": f"D:\\m\\{kind}.mp4", "checksum": c * 64}
         for kind, c in (("camera", "1"), ("screen", "2"), ("broll", "3"), ("audio", "4"))
     ]
-    assets = client.post("/api/assets/manifest", json={"entries": entries}).json()
+    assets = client.post("/api/projects/1/assets/manifest", json={"entries": entries}).json()
     by_kind = {a["kind"]: a for a in assets}
     assert by_kind["broll"]["transcript_job_id"] is None
     assert by_kind["audio"]["transcript_job_id"] is None
@@ -216,12 +216,12 @@ def test_manifest_queues_transcribe_for_camera_and_screen_only(client: TestClien
         "asset_id": screen["id"],
         "input": "D:\\m\\screen.mp4",
         "output": f"rw-transcript-{screen['id']}.json",
-        "upload": f"/api/assets/{screen['id']}/transcript",
+        "upload": f"/api/projects/1/assets/{screen['id']}/transcript",
         "content_type": "application/json",
     }
     assert screen["proxy_job_id"] < screen["transcript_job_id"]  # the proxy stays first
 
-    again = client.post("/api/assets/manifest", json={"entries": entries}).json()
+    again = client.post("/api/projects/1/assets/manifest", json={"entries": entries}).json()
     assert [a["transcript_job_id"] for a in again] == [a["transcript_job_id"] for a in assets]
     assert len(jobs_of(JobKind.transcribe)) == 2
 
@@ -240,7 +240,7 @@ def finish(client: TestClient, job: dict[str, Any], worker: str) -> None:
 def test_transcribe_runs_on_a_free_gpu_before_the_cpu(client: TestClient) -> None:
     client.post("/api/workers/heartbeat", json=CPU)
     client.post("/api/workers/heartbeat", json=GPU)
-    (asset,) = client.post("/api/assets/manifest", json={"entries": [SCREEN]}).json()
+    (asset,) = client.post("/api/projects/1/assets/manifest", json={"entries": [SCREEN]}).json()
     proxy_job = claim(client, GPU["name"])
     assert proxy_job is not None and proxy_job["kind"] == "proxy"
     assert claim(client, "ci-cpu") is None  # a busy GPU makes the job wait, not go to CPU
@@ -252,7 +252,7 @@ def test_transcribe_runs_on_a_free_gpu_before_the_cpu(client: TestClient) -> Non
 
 def test_transcribe_falls_back_to_a_cpu_worker_without_gpus(client: TestClient) -> None:
     client.post("/api/workers/heartbeat", json=CPU)
-    (asset,) = client.post("/api/assets/manifest", json={"entries": [SCREEN]}).json()
+    (asset,) = client.post("/api/projects/1/assets/manifest", json={"entries": [SCREEN]}).json()
     proxy_job = claim(client, "ci-cpu")
     assert proxy_job is not None
     finish(client, proxy_job, "ci-cpu")
@@ -268,8 +268,8 @@ def test_cpu_agent_transcribes_and_asset_view_shows_words(
 ) -> None:
     monkeypatch.setenv("SPECTRACUT_PROXY_DIR", str(tmp_path / "proxies"))
     monkeypatch.setenv("SPECTRACUT_FREE_DISK_FLOOR_MB", "0")
-    (asset,) = client.post("/api/assets/manifest", json={"entries": [SCREEN]}).json()
-    view = client.get(f"/api/assets/{asset['id']}")
+    (asset,) = client.post("/api/projects/1/assets/manifest", json={"entries": [SCREEN]}).json()
+    view = client.get(f"/api/projects/1/assets/{asset['id']}")
     assert view.status_code == 200 and view.json()["transcript"] is None
     monkeypatch.chdir(tmp_path)
     ran: list[list[str]] = []
@@ -301,7 +301,7 @@ def test_cpu_agent_transcribes_and_asset_view_shows_words(
         job = session.get(RenderJob, asset["transcript_job_id"])
         assert job is not None and job.status == "done"
         assert queue.job_to_read(job).outputs["uploaded"] is True
-    shown = client.get(f"/api/assets/{asset['id']}").json()
+    shown = client.get(f"/api/projects/1/assets/{asset['id']}").json()
     assert shown["transcript_id"] == shown["transcript"]["id"]
     assert shown["transcript"]["words"] == WORDS
     assert shown["transcript"]["device"] == "cpu"
@@ -309,16 +309,21 @@ def test_cpu_agent_transcribes_and_asset_view_shows_words(
 
 
 def test_asset_view_and_upload_404_for_unknown_asset(client: TestClient) -> None:
-    assert client.get("/api/assets/999").status_code == 404
-    assert client.put("/api/assets/999/transcript", json={**UPLOAD, "words": []}).status_code == 404
+    assert client.get("/api/projects/1/assets/999").status_code == 404
+    assert (
+        client.put(
+            "/api/projects/1/assets/999/transcript", json={**UPLOAD, "words": []}
+        ).status_code
+        == 404
+    )
 
 
 def test_transcript_upload_needs_worker_token_when_set(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (asset,) = client.post("/api/assets/manifest", json={"entries": [SCREEN]}).json()
+    (asset,) = client.post("/api/projects/1/assets/manifest", json={"entries": [SCREEN]}).json()
     monkeypatch.setenv("SPECTRACUT_WORKER_TOKEN", "t0ken-for-test")
-    url = f"/api/assets/{asset['id']}/transcript"
+    url = f"/api/projects/1/assets/{asset['id']}/transcript"
     assert client.put(url, json={**UPLOAD, "words": WORDS}).status_code == 401
     good = {"Authorization": "Bearer t0ken-for-test"}
     assert client.put(url, json={**UPLOAD, "words": WORDS}, headers=good).status_code == 200
@@ -329,23 +334,23 @@ def test_transcript_upload_refused_below_floor_or_over_size(
 ) -> None:
     monkeypatch.setenv("SPECTRACUT_PROXY_DIR", str(tmp_path / "proxies"))
     monkeypatch.setenv("SPECTRACUT_FREE_DISK_FLOOR_MB", str(10**12))  # never enough free disk
-    (asset,) = client.post("/api/assets/manifest", json={"entries": [SCREEN]}).json()
-    url = f"/api/assets/{asset['id']}/transcript"
+    (asset,) = client.post("/api/projects/1/assets/manifest", json={"entries": [SCREEN]}).json()
+    url = f"/api/projects/1/assets/{asset['id']}/transcript"
     r = client.put(url, json={**UPLOAD, "words": WORDS})
     assert r.status_code == 507 and "floor" in r.json()["detail"]
     monkeypatch.setenv("SPECTRACUT_FREE_DISK_FLOOR_MB", "0")
     monkeypatch.setattr(transcript, "MAX_TRANSCRIPT_BYTES", 64)
     assert client.put(url, json={**UPLOAD, "words": WORDS}).status_code == 413
-    assert client.get(f"/api/assets/{asset['id']}").json()["transcript"] is None
+    assert client.get(f"/api/projects/1/assets/{asset['id']}").json()["transcript"] is None
 
 
 def test_replaced_file_drops_its_transcript_and_queues_a_new_one(client: TestClient) -> None:
-    (asset,) = client.post("/api/assets/manifest", json={"entries": [SCREEN]}).json()
-    url = f"/api/assets/{asset['id']}/transcript"
+    (asset,) = client.post("/api/projects/1/assets/manifest", json={"entries": [SCREEN]}).json()
+    url = f"/api/projects/1/assets/{asset['id']}/transcript"
     assert client.put(url, json={**UPLOAD, "words": WORDS}).status_code == 200
     (replaced,) = client.post(
-        "/api/assets/manifest", json={"entries": [{**SCREEN, "checksum": "f" * 64}]}
+        "/api/projects/1/assets/manifest", json={"entries": [{**SCREEN, "checksum": "f" * 64}]}
     ).json()
     assert replaced["id"] == asset["id"] and replaced["transcript_id"] is None
     assert replaced["transcript_job_id"] not in (None, asset["transcript_job_id"])
-    assert client.get(f"/api/assets/{asset['id']}").json()["transcript"] is None
+    assert client.get(f"/api/projects/1/assets/{asset['id']}").json()["transcript"] is None

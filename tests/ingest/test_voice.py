@@ -124,7 +124,9 @@ def session(tmp_db: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Ite
 
 
 def add_asset(session: Session, n: int, words: int = 4) -> Asset:
-    asset = Asset(host="pc", path=f"D:\\v{n}.mp4", checksum=f"{n:064x}", kind="camera")
+    asset = Asset(
+        project_id=1, host="pc", path=f"D:\\v{n}.mp4", checksum=f"{n:064x}", kind="camera"
+    )
     session.add(asset)
     session.commit()
     ws = [
