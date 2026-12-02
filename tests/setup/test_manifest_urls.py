@@ -146,11 +146,16 @@ def test_linux_install_fails_when_its_line_has_the_wrong_hash(name: str, tmp_pat
 
 def _status(url: str, method: str) -> int:
     req = urllib.request.Request(url, method=method, headers={"User-Agent": "spectracut-ci"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:  # follows redirects
-            return int(resp.status)
-    except urllib.error.HTTPError as err:
-        return err.code
+    for attempt in range(3):  # mirrors time out now and then; a real outage fails all three
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:  # follows redirects
+                return int(resp.status)
+        except urllib.error.HTTPError as err:
+            return err.code
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 2:
+                raise
+    raise AssertionError("unreachable")
 
 
 @pytest.mark.skipif(

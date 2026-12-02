@@ -276,3 +276,115 @@ export function approvePublication(id: number, approvedBy: string, payloadHash: 
 export function retryPublication(id: number): Promise<Publication> {
   return call<Publication>(`/api/publish/${id}/retry`, jsonInit("POST"));
 }
+
+// --- Voice profiles (/api/voices): host voiceprint, blind check, cut-off ----------------------
+
+export interface VoiceSample {
+  cluster_id: number;
+  index: number;
+  asset_id: number;
+  start: number;
+  end: number;
+}
+
+export interface VoiceProfile {
+  id: number;
+  name: string;
+  status: "proposed" | "frozen" | "rejected";
+  video_count: number;
+  talk_s: number;
+  confirmed_by: string | null;
+  confirmed_at: string | null;
+  frozen_at: string | null;
+  cutoff: number;
+  cutoff_validated: boolean;
+  cutoff_accepted_by: string | null;
+  quote_cutoff: number;
+  precision: number | null;
+  recall: number | null;
+  samples: VoiceSample[];
+  created_at: string;
+}
+
+export interface VoiceStatus {
+  profile: VoiceProfile | null;
+  transcribed_assets: number;
+  analysed_assets: number;
+  pending_jobs: number;
+}
+
+export type VoiceAnswer = "host" | "other" | "unsure";
+
+/** A blind clip: the page never sees its similarity. */
+export interface VoiceClip {
+  id: number;
+  asset_id: number;
+  start: number;
+  end: number;
+  has_audio: boolean;
+  answer: VoiceAnswer | null;
+}
+
+export interface VoiceCutoffPoint {
+  cutoff: number;
+  precision: number | null;
+  recall: number | null;
+  f1: number | null;
+}
+
+export interface VoiceReport {
+  profile_id: number;
+  clips: number;
+  answered: number;
+  population: number;
+  points: VoiceCutoffPoint[];
+  suggested: VoiceCutoffPoint | null;
+  stored_cutoff: number;
+  cutoff_validated: boolean;
+}
+
+export const voiceSampleUrl = (s: VoiceSample) => `/api/voices/samples/${s.cluster_id}/${s.index}/audio`;
+export const voiceClipUrl = (profileId: number, clipId: number) =>
+  `/api/voices/${profileId}/check/clips/${clipId}/audio`;
+
+export function getVoiceStatus(): Promise<VoiceStatus> {
+  return call<VoiceStatus>("/api/voices/proposal");
+}
+
+export function discoverVoices(): Promise<VoiceStatus> {
+  return call<VoiceStatus>("/api/voices/discover", jsonInit("POST"));
+}
+
+export function confirmVoice(profileId: number, confirmedBy: string): Promise<VoiceProfile> {
+  return call<VoiceProfile>(
+    `/api/voices/${profileId}/confirm`,
+    jsonInit("POST", { confirmed_by: confirmedBy, heard: true }),
+  );
+}
+
+export function rejectVoice(profileId: number): Promise<VoiceStatus> {
+  return call<VoiceStatus>(`/api/voices/${profileId}/reject`, jsonInit("POST"));
+}
+
+export function startVoiceCheck(profileId: number): Promise<VoiceClip[]> {
+  return call<VoiceClip[]>(`/api/voices/${profileId}/check`, jsonInit("POST"));
+}
+
+export function listVoiceClips(profileId: number): Promise<VoiceClip[]> {
+  return call<VoiceClip[]>(`/api/voices/${profileId}/check/clips`);
+}
+
+export function answerVoiceClip(profileId: number, clipId: number, answer: VoiceAnswer): Promise<VoiceClip> {
+  return call<VoiceClip>(`/api/voices/${profileId}/check/clips/${clipId}`, jsonInit("PUT", { answer }));
+}
+
+export function getVoiceReport(profileId: number): Promise<VoiceReport> {
+  return call<VoiceReport>(`/api/voices/${profileId}/check/report`);
+}
+
+export function acceptVoiceCutoff(profileId: number, cutoff: number, acceptedBy: string): Promise<VoiceProfile> {
+  return call<VoiceProfile>(
+    `/api/voices/${profileId}/cutoff`,
+    jsonInit("POST", { cutoff, accepted_by: acceptedBy }),
+  );
+}

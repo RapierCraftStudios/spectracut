@@ -20,6 +20,7 @@ from spectracut.api import (
     publish,
     render,
     script,
+    voice,
     workers,
     youtube,
 )
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(render.router)
     app.include_router(publish.drafts)
     app.include_router(publish.router)
+    app.include_router(voice.router)
     app.include_router(youtube.router)
     mount_web(app, web_dist())
     return app

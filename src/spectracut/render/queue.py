@@ -27,6 +27,7 @@ class JobKind(StrEnum):
     render = "render"
     transcribe = "transcribe"
     qa = "qa"
+    embed = "embed"
     fetch = "fetch"
 
 
@@ -44,6 +45,7 @@ DEFAULT_CAPS: dict[JobKind, tuple[str, ...]] = {
     JobKind.render: ("nvenc",),
     JobKind.transcribe: ("cuda",),
     JobKind.qa: (),  # one ffmpeg analysis pass on the CPU: any live worker
+    JobKind.embed: ("cuda",),  # ECAPA voice embeddings (ingest.voice); CPU workers run it slower
     JobKind.fetch: (),  # yt-dlp network download: any live worker the picker chooses
 }
 
