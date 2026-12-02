@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 
 import {
   ApiError,
+  selectedWorkspaceHint,
   approvePublication,
   getPublication,
   listPublications,
@@ -12,8 +13,14 @@ import {
   retryPublication,
   updatePublication,
 } from "../api";
+import { ProjectSwitcher } from "../components/ProjectSwitcher";
 
-const CACHE_KEY = "spectracut.approvals";
+const CACHE_PREFIX = "spectracut.approvals";
+
+/** The offline cache is per project so one project's queue never shows under another. */
+function cacheKey(): string {
+  return `${CACHE_PREFIX}.${selectedWorkspaceHint() ?? "default"}`;
+}
 const APPROVER_KEY = "spectracut.approver";
 
 type GroupId = "waiting" | "scheduled" | "live";
@@ -32,7 +39,7 @@ export function groupOf(p: Publication): GroupId {
 
 function readCache(): Publication[] | null {
   try {
-    const raw = window.localStorage.getItem(CACHE_KEY);
+    const raw = window.localStorage.getItem(cacheKey());
     return raw ? (JSON.parse(raw) as Publication[]) : null;
   } catch {
     return null;
@@ -41,7 +48,7 @@ function readCache(): Publication[] | null {
 
 function writeCache(items: Publication[]) {
   try {
-    window.localStorage.setItem(CACHE_KEY, JSON.stringify(items));
+    window.localStorage.setItem(cacheKey(), JSON.stringify(items));
   } catch {
     // storage full or disabled: the list still works, it just is not kept offline
   }
@@ -235,6 +242,13 @@ export function ApprovalsRoute() {
         <h1>Approvals</h1>
         <a href="/">Projects</a>
       </header>
+      <ProjectSwitcher
+        onChange={() => {
+          setItems(readCache() ?? []);
+          setSelectedId(null);
+          void load();
+        }}
+      />
       {!online && (
         <div className="banner banner-offline" role="status">
           You are offline — approvals are read-only

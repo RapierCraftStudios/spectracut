@@ -8,6 +8,7 @@ import {
   type Project,
   type ProjectFormat,
 } from "../api";
+import { ProjectSwitcher } from "../components/ProjectSwitcher";
 
 export function ProjectsRoute() {
   const [projects, setProjects] = useState<Project[]>([]);
@@ -47,6 +48,7 @@ export function ProjectsRoute() {
   return (
     <main>
       <h1>Projects</h1>
+      <ProjectSwitcher onChange={() => void refresh()} />
       <nav aria-label="Dashboard">
         <a href="/approvals">Approvals</a>
       </nav>

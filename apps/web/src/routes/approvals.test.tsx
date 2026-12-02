@@ -32,7 +32,7 @@ function publication(over: Partial<Publication> = {}): Publication {
 
 type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
-const WORKSPACES = () => ok([{ id: 1, slug: "default" }]);
+const WORKSPACES = () => ok([{ id: 1, slug: "default", name: "Default" }]);
 
 function stubFetch(handler: Handler) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => handler(url, init));
@@ -180,7 +180,8 @@ describe("ApprovalsRoute", () => {
   });
 
   it("goes read-only with a banner when offline and keeps the last list", async () => {
-    window.localStorage.setItem("spectracut.approvals", JSON.stringify([publication()]));
+    window.localStorage.setItem("spectracut.workspace", "1");
+    window.localStorage.setItem("spectracut.approvals.1", JSON.stringify([publication()]));
     setOnline(false);
     stubFetch(() => Promise.reject(new TypeError("Failed to fetch")));
     render(<ApprovalsRoute />);
@@ -196,5 +197,14 @@ describe("ApprovalsRoute", () => {
     });
     expect(screen.queryByText("You are offline — approvals are read-only")).toBeNull();
     expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("keeps the offline cache per project", async () => {
+    window.localStorage.setItem("spectracut.workspace", "2");
+    window.localStorage.setItem("spectracut.approvals.1", JSON.stringify([publication({ id: 7 })]));
+    stubFetch(() => ok([]));
+    render(<ApprovalsRoute />);
+    expect(await screen.findByText("Nothing waiting for approval")).toBeTruthy();
+    expect(screen.queryByTestId("publication-7")).toBeNull();
   });
 });
