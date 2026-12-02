@@ -209,7 +209,7 @@ def upload_path(asset_id: int) -> str:
     return f"/api/clips/uploads/assets/{asset_id}/audio-events"
 
 
-def output_name(asset_id: int) -> str:
+def audioEventsOutput_name(asset_id: int) -> str:
     return f"sc-audio-events-{asset_id}.json"
 
 
@@ -219,7 +219,7 @@ def enqueue_audio_events(session: Session, asset: Asset) -> int:
     payload = {
         "asset_id": asset.id,
         "input": asset.path,
-        "output": output_name(asset.id),
+        "output": audioEventsOutput_name(asset.id),
         "upload": upload_path(asset.id),
         "content_type": AUDIO_EVENTS_CONTENT_TYPE,
     }
