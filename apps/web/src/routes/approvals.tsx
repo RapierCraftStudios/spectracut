@@ -78,6 +78,23 @@ function change(d: PublicationDiff): "Added" | "Removed" | "Changed" {
   return "Changed";
 }
 
+const FLAG_LABEL: Record<string, string> = {
+  music: "Music",
+  personal_info: "Personal info",
+  sensitive: "Sensitive",
+  off_topic: "Off-topic",
+  review: "Not checked",
+};
+
+function flagLabel(kind: string): string {
+  return FLAG_LABEL[kind] ?? kind;
+}
+
+function clock(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 function when(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString() : "now";
 }
@@ -280,6 +297,11 @@ export function ApprovalsRoute() {
                             {p.remote_id ? ` · ${p.remote_id}` : ""}
                             {p.publish_at ? ` · ${when(p.publish_at)}` : ""}
                           </span>
+                          {(p.qa_flags ?? []).length > 0 && (
+                            <span className="approval-card-meta" data-testid={`flags-${p.id}`}>
+                              ⚑ {(p.qa_flags ?? []).length} QA flag{(p.qa_flags ?? []).length === 1 ? "" : "s"}
+                            </span>
+                          )}
                         </button>
                         {p.status === "failed" && (
                           <div className="approval-card-error" role="alert">
@@ -331,6 +353,20 @@ export function ApprovalsRoute() {
               <dt>Payload hash</dt>
               <dd className="approvals-hash">{selected.payload_hash.slice(0, 12)}</dd>
             </dl>
+            <h3>QA flags</h3>
+            {(selected.qa_flags ?? []).length === 0 ? (
+              <p className="approvals-muted">No QA flags</p>
+            ) : (
+              <ul className="approvals-qa-flags" aria-label="QA flags">
+                {(selected.qa_flags ?? []).map((f, i) => (
+                  <li key={`${f.kind}-${f.start}-${i}`}>
+                    <strong>{flagLabel(f.kind)}</strong> {clock(f.start)}–{clock(f.end)}
+                    {f.reason ? ` · ${f.reason}` : ""}
+                    {f.excerpt ? <span className="approvals-muted"> “{f.excerpt}”</span> : null}
+                  </li>
+                ))}
+              </ul>
+            )}
             <table className="diff-table">
               <caption>Changes since the last published version</caption>
               <thead>

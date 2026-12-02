@@ -26,6 +26,8 @@ from spectracut.db.models import (
     PublicationFields,
     PublicationRead,
     PublicationUpdate,
+    QAFlag,
+    QAReport,
     Render,
 )
 from spectracut.db.session import get_session
@@ -64,6 +66,21 @@ def _publication(session: Session, publication_id: int) -> Publication:
     return publication
 
 
+def qa_flags(render: Render | None) -> list[QAFlag]:
+    """Review flags of the render's QA report, by start time: its flags, plus each detected music
+    span that no per-clip music flag already covers (so one stretch of music is listed once)."""
+    if render is None or not render.qa_report:
+        return []
+    report = QAReport.model_validate_json(render.qa_report)
+    clip_music = [f for f in report.flags if f.kind == "music"]
+    music = [
+        QAFlag(kind="music", start=m.start, end=m.end, reason=f"music ({m.source}), {m.action}")
+        for m in report.music
+        if not any(f.start < m.end and f.end > m.start for f in clip_music)
+    ]
+    return sorted([*music, *report.flags], key=lambda f: (f.start, f.end))
+
+
 def to_read(session: Session, publication: Publication) -> PublicationRead:
     render = session.get(Render, publication.render_id)
     has_preview = render is not None and bool(render.preview_path)
@@ -86,6 +103,7 @@ def to_read(session: Session, publication: Publication) -> PublicationRead:
         ],
         diff=queue.diff(session, publication),
         preview_url=f"/api/publish/{publication.id}/preview" if has_preview else None,
+        qa_flags=qa_flags(render),
     )
 
 

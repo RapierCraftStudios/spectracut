@@ -88,6 +88,27 @@ describe("ApprovalsRoute", () => {
     expect(within(preview).getByRole("heading", { name: "My video" })).toBeTruthy();
   });
 
+  it("shows QA flags on the card and in the detail, and nothing when there are none", async () => {
+    const flagged = publication({
+      qa_flags: [
+        { kind: "music", start: 5, end: 65, reason: "music (caption), flag", excerpt: "" },
+        { kind: "personal_info", start: 70, end: 72, reason: "phone number", excerpt: "call 555 0100" },
+      ],
+    });
+    stubFetch(() => ok([flagged, publication({ id: 2, payload: { title: "Clean" } })]));
+    render(<ApprovalsRoute />);
+    const badge = await screen.findByTestId("flags-1");
+    expect(badge.textContent).toContain("2 QA flags");
+    expect(screen.queryByTestId("flags-2")).toBeNull();
+    const list = screen.getByRole("list", { name: "QA flags" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Music 0:05–1:05 · music (caption), flag",
+      "Personal info 1:10–1:12 · phone number “call 555 0100”",
+    ]);
+    fireEvent.click(screen.getByTestId("publication-2").querySelector("button") as HTMLElement);
+    expect(screen.getByText("No QA flags")).toBeTruthy();
+  });
+
   it("only approves after the confirm dialog, then moves the card to Live", async () => {
     const live = publication({ status: "live", remote_id: "mock-1", diff: [] });
     const fetchMock = stubFetch((url) => (url.endsWith("/approve") ? ok(live) : ok([publication()])));

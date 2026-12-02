@@ -224,6 +224,14 @@ export interface Approval {
   action: "publish" | "schedule";
 }
 
+export interface QaFlag {
+  kind: "music" | "personal_info" | "sensitive" | "off_topic" | string;
+  start: number;
+  end: number;
+  reason: string;
+  excerpt: string;
+}
+
 export interface Publication {
   id: number;
   project_id: number;
@@ -240,6 +248,7 @@ export interface Publication {
   approvals: Approval[];
   diff: PublicationDiff[];
   preview_url: string | null;
+  qa_flags?: QaFlag[];
 }
 
 export interface PublicationUpdate {
