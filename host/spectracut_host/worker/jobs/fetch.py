@@ -257,7 +257,7 @@ def fetch(
     return report
 
 
-def write_report(report: Mapping[str, Any], output: str) -> None:
+def fetchWrite_report(report: Mapping[str, Any], output: str) -> None:
     dest = Path(output)
     part = dest.with_name(dest.name + ".part")
     part.write_text(json.dumps(dict(report)), encoding="utf-8")
@@ -277,7 +277,7 @@ def main(argv: Sequence[str] | None = None, run: Run = _run, sleep: Sleep = time
         return 1
     finally:
         Path(args.spec).unlink(missing_ok=True)
-    write_report(report, args.output)
+    fetchWrite_report(report, args.output)
     print(f"fetch {report['mode']} {report['vod_id']}: {report['status']}")
     return 0
 
