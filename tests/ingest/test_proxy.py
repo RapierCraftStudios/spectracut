@@ -92,7 +92,7 @@ def _manifest(client: TestClient) -> int:
         "kind": "camera",
         "duration_s": 1.5,
     }
-    r = client.post("/api/assets/manifest", json={"entries": [entry]})
+    r = client.post("/api/projects/1/assets/manifest", json={"entries": [entry]})
     return int(r.json()[0]["id"])
 
 
@@ -102,12 +102,12 @@ def test_put_proxy_lands_and_sets_proxy_path(
     monkeypatch.setenv("SPECTRACUT_PROXY_DIR", str(tmp_path / "p"))
     monkeypatch.setenv("SPECTRACUT_FREE_DISK_FLOOR_MB", "0")
     asset_id = _manifest(client)
-    r = client.put(f"/api/assets/{asset_id}/proxy", content=b"proxy-bytes")
+    r = client.put(f"/api/projects/1/assets/{asset_id}/proxy", content=b"proxy-bytes")
     assert r.status_code == 200, r.text
     path = Path(r.json()["proxy_path"])
     assert path.read_bytes() == b"proxy-bytes" and path.parent == (tmp_path / "p").resolve()
-    assert client.get("/api/assets").json()[0]["proxy_path"] == str(path)
-    assert client.put("/api/assets/999/proxy", content=b"x").status_code == 404
+    assert client.get("/api/projects/1/assets").json()[0]["proxy_path"] == str(path)
+    assert client.put("/api/projects/1/assets/999/proxy", content=b"x").status_code == 404
 
 
 def test_put_proxy_is_507_below_the_free_disk_floor(
@@ -117,8 +117,8 @@ def test_put_proxy_is_507_below_the_free_disk_floor(
     low_disk = ProxyBudget(tmp_path / "p", 10 * MB, 2 * MB, lambda _: SimpleNamespace(free=MB))
     monkeypatch.setattr(proxy.ProxyBudget, "from_env", lambda *a, **k: low_disk)
     asset_id = _manifest(client)
-    r = client.put(f"/api/assets/{asset_id}/proxy", content=b"x" * 1024)
+    r = client.put(f"/api/projects/1/assets/{asset_id}/proxy", content=b"x" * 1024)
     assert r.status_code == 507
     assert "floor" in r.json()["detail"]
     assert list((tmp_path / "p").iterdir()) == []
-    assert client.get("/api/assets").json()[0]["proxy_path"] is None
+    assert client.get("/api/projects/1/assets").json()[0]["proxy_path"] is None

@@ -36,9 +36,10 @@ def transcribed(api: TestClient, n: int) -> dict[str, Any]:
         "kind": "camera",
         "duration_s": 600.0,
     }
-    (asset,) = api.post("/api/assets/manifest", json={"entries": [entry]}).json()
+    (asset,) = api.post("/api/projects/1/assets/manifest", json={"entries": [entry]}).json()
     r = api.put(
-        f"/api/assets/{asset['id']}/transcript", json={"engine": "whisperx", "words": WORDS}
+        f"/api/projects/1/assets/{asset['id']}/transcript",
+        json={"engine": "whisperx", "words": WORDS},
     )
     assert r.status_code == 200, r.text
     return dict(asset)
@@ -125,7 +126,7 @@ def test_discover_confirm_score_validate_accept(api: TestClient) -> None:
             json={"profile_id": pid, "similarities": sims},
         )
         assert r.status_code == 200, r.text
-    words = api.get(f"/api/assets/{assets[0]['id']}").json()["transcript"]["words"]
+    words = api.get(f"/api/projects/1/assets/{assets[0]['id']}").json()["transcript"]["words"]
     assert [(w["speaker"], w["similarity"], w.get("quote_grade", False)) for w in words] == [
         ("host", 0.8, True),
         ("host", 0.4, False),

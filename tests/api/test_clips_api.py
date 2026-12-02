@@ -35,7 +35,7 @@ def asset(api: TestClient) -> int:
         "kind": "camera",
         "duration_s": 60.0,
     }
-    (row,) = api.post("/api/assets/manifest", json={"entries": [entry]}).json()
+    (row,) = api.post("/api/projects/1/assets/manifest", json={"entries": [entry]}).json()
     return int(row["id"])
 
 
@@ -43,8 +43,8 @@ def test_worker_upload_needs_the_token_and_respects_the_floor(
     api: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asset_id = asset(api)
-    url = ae.upload_path(asset_id)
-    spans_url = f"/api/clips/assets/{asset_id}/audio-events"
+    url = ae.upload_path(1, asset_id)
+    spans_url = f"/api/projects/1/assets/{asset_id}/audio-events"
     monkeypatch.setenv("SPECTRACUT_WORKER_TOKEN", "s3cret")
     assert api.put(url, json=upload()).status_code == 401
     auth = {"Authorization": "Bearer s3cret"}
@@ -66,9 +66,9 @@ def test_upload_rejects_unknown_assets_bad_json_and_oversize(
     api: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asset_id = asset(api)
-    assert api.put(ae.upload_path(999), json=upload()).status_code == 404
+    assert api.put(ae.upload_path(1, 999), json=upload()).status_code == 404
     bad = {"windows": [{"start": -1, "end": 1}]}
-    assert api.put(ae.upload_path(asset_id), json=bad).status_code == 422
+    assert api.put(ae.upload_path(1, asset_id), json=bad).status_code == 422
     monkeypatch.setattr(ae, "MAX_AUDIO_EVENTS_UPLOAD_BYTES", 100)
-    assert api.put(ae.upload_path(asset_id), json=upload()).status_code == 413
-    assert api.get("/api/clips/assets/999/audio-events").status_code == 404
+    assert api.put(ae.upload_path(1, asset_id), json=upload()).status_code == 413
+    assert api.get("/api/projects/1/assets/999/audio-events").status_code == 404

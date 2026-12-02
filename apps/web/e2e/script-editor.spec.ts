@@ -17,13 +17,13 @@ The next one is about money. [cut: punch-in] [short: last line]
 `;
 
 async function createProject(page: Page, title: string): Promise<number> {
-  const response = await page.request.post("/api/projects", { data: { title, format: "long" } });
+  const response = await page.request.post("/api/projects/1/videos", { data: { title, format: "long" } });
   expect(response.status()).toBe(201);
   return ((await response.json()) as { id: number }).id;
 }
 
 async function putScript(page: Page, id: number, source: string) {
-  const response = await page.request.put(`/api/projects/${id}/script`, { data: { source } });
+  const response = await page.request.put(`/api/projects/1/videos/${id}/script`, { data: { source } });
   expect(response.status()).toBe(201);
 }
 

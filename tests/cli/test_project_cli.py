@@ -73,7 +73,7 @@ def test_use_unknown_slug_fails_and_keeps_selection(tmp_db: str) -> None:
 
 
 def test_selection_scopes_projects_list(client: TestClient) -> None:
-    client.post("/api/projects", json={"title": "Default Video"})
+    client.post("/api/projects/1/videos", json={"title": "Default Video"})
     _create_isd()
     assert "default-video" in runner.invoke(app, ["projects", "list"]).output
     runner.invoke(app, ["project", "use", "isd"])

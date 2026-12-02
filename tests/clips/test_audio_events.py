@@ -112,7 +112,9 @@ def session(tmp_db: str) -> Any:
 
 
 def _asset(session: Session, n: int) -> Asset:
-    asset = Asset(host="mrdubey", path=f"D:\\isd\\{n}.mp4", checksum=f"{n:064x}", kind="camera")
+    asset = Asset(
+        project_id=1, host="mrdubey", path=f"D:\\isd\\{n}.mp4", checksum=f"{n:064x}", kind="camera"
+    )
     session.add(asset)
     session.commit()
     session.refresh(asset)
@@ -153,5 +155,5 @@ def test_queue_once_per_asset_with_cuda_caps(
     assert job.required_caps == "cuda"
     payload = queue.job_to_read(job).payload
     assert payload["asset_id"] == second.id and payload["input"] == second.path
-    assert payload["upload"] == ae.upload_path(second.id or 0)
+    assert payload["upload"] == ae.upload_path(1, second.id or 0)
     assert payload["content_type"] == "application/json"

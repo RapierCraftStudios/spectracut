@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetWorkspace } from "../api";
 import type { ParseResult, Script, ScriptDoc, ScriptError } from "../api";
 import { EMPTY_MESSAGE, ScriptEditorRoute } from "./script-editor";
 
@@ -62,9 +63,14 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
+const WORKSPACES = () => json([{ id: 1, slug: "default" }]);
+
 function stubFetch(handler: Handler) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => handler(url, init));
-  vi.stubGlobal("fetch", fetchMock);
+  // The workspace lookup stays out of the mock, so tests only see their own calls.
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url === "/api/projects" ? Promise.resolve(WORKSPACES()) : fetchMock(url, init),
+  );
   return fetchMock;
 }
 
@@ -93,6 +99,7 @@ function setOnline(value: boolean) {
 }
 
 beforeEach(() => {
+  resetWorkspace();
   localStorage.clear();
   setOnline(true);
 });

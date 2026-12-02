@@ -4,7 +4,8 @@
 Polls the DJI import and Recordly output folders. A file is reported only once its size and mtime
 have not changed for `stable_s` seconds, so a half-copied file is never ingested. Reported files
 are checksummed (sha256) and probed for duration, then posted as a manifest to
-`POST /api/assets/manifest`. Only metadata leaves this PC; the footage stays where it is.
+`POST /api/projects/{id}/assets/manifest`.
+Only metadata leaves this PC; the footage stays where it is.
 
     python workers/watcher/watch.py --server https://<dev-server>.<tailnet>.ts.net \\
         --dji D:\\DJI --recordly D:\\Recordly
@@ -33,6 +34,7 @@ from spectracut.render.worker import TOKEN_ENV, check_server_url
 
 STABLE_S = 5.0
 POLL_S = 2.0
+DEFAULT_PROJECT = "default"
 CHUNK = 1024 * 1024
 
 
@@ -80,6 +82,7 @@ class Watcher:
         recordly_roots: Sequence[Path] = (),
         *,
         host: str = "",
+        project: str = DEFAULT_PROJECT,
         stable_s: float = STABLE_S,
         clock: Callable[[], float] = time.monotonic,
         scan: Callable[[Iterable[Path]], Iterable[Path]] = _scan,
@@ -91,6 +94,8 @@ class Watcher:
         self.dji_roots = list(dji_roots)
         self.recordly_roots = list(recordly_roots)
         self.host = host
+        self.project = project
+        self._project_id: int | None = None
         self.stable_s = stable_s
         self.clock = clock
         self.scan = scan
@@ -137,6 +142,19 @@ class Watcher:
             "duration_s": max(0.0, self.prober(path)),
         }
 
+    def project_id(self) -> int:
+        """The workspace id of the project slug this watcher feeds (looked up once)."""
+        if self._project_id is None:
+            resp = self.client.get("/api/projects")
+            resp.raise_for_status()
+            for row in resp.json():
+                if row["slug"] == self.project:
+                    self._project_id = int(row["id"])
+                    break
+            else:
+                raise SystemExit(f"watcher: no project {self.project!r} on the server")
+        return self._project_id
+
     def poll(self) -> int:
         """One pass: report every newly stable file. Returns how many were reported."""
         ready = self.stable_files()
@@ -158,7 +176,9 @@ class Watcher:
             sigs[path] = (after.st_size, after.st_mtime)
         if not entries:
             return 0
-        resp = self.client.post("/api/assets/manifest", json={"entries": entries})
+        resp = self.client.post(
+            f"/api/projects/{self.project_id()}/assets/manifest", json={"entries": entries}
+        )
         resp.raise_for_status()
         for path, sig in sigs.items():
             self.reported[path] = sig
@@ -187,6 +207,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     ap.add_argument("--dji", action="append", default=[], help="DJI import folder (repeatable)")
     ap.add_argument("--recordly", action="append", default=[], help="Recordly output folder")
     ap.add_argument("--host", default=socket.gethostname(), help="Capture PC name")
+    ap.add_argument("--project", default=DEFAULT_PROJECT, help="Project slug to ingest into")
     ap.add_argument("--stable-s", type=float, default=STABLE_S)
     ap.add_argument("--poll-s", type=float, default=POLL_S)
     args = ap.parse_args(argv)
@@ -199,6 +220,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         [Path(p) for p in args.dji],
         [Path(p) for p in args.recordly],
         host=args.host,
+        project=args.project,
         stable_s=args.stable_s,
     )
     watcher.run_forever(args.poll_s)

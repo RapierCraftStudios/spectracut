@@ -24,13 +24,47 @@ async function json<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
+interface Workspace {
+  id: number;
+  slug: string;
+}
+
+let workspaceId: number | null = null;
+
+/** The workspace id resolved by `resolveWorkspaceId`; throws before the first resolution. */
+export function currentWorkspaceId(): number {
+  if (workspaceId === null) throw new Error("workspace not resolved yet");
+  return workspaceId;
+}
+
+/** Pick the workspace project every call is scoped to: the default one, else the first. */
+export async function resolveWorkspaceId(): Promise<number> {
+  if (workspaceId === null) {
+    const rows = await json<Workspace[]>(await fetch("/api/projects"));
+    const row = rows.find((w) => w.slug === "default") ?? rows[0];
+    if (!row) throw new Error("no project on the server");
+    workspaceId = row.id;
+  }
+  return workspaceId;
+}
+
+/** Forget the cached workspace (tests, project switch). */
+export function resetWorkspace(): void {
+  workspaceId = null;
+}
+
+async function projectBase(): Promise<string> {
+  return `/api/projects/${await resolveWorkspaceId()}`;
+}
+
+/** The videos of the current workspace project (named "projects" by the pre-workspace UI). */
 export async function listProjects(): Promise<Project[]> {
-  return json<Project[]>(await fetch("/api/projects"));
+  return json<Project[]>(await fetch(`${await projectBase()}/videos`));
 }
 
 export async function createProject(body: ProjectCreate): Promise<Project> {
   return json<Project>(
-    await fetch("/api/projects", {
+    await fetch(`${await projectBase()}/videos`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -150,31 +184,32 @@ function jsonInit(method: string, body?: unknown): RequestInit {
   };
 }
 
-const scriptUrl = (projectId: number | string) => `/api/projects/${projectId}/script`;
+const scriptUrl = async (projectId: number | string) =>
+  `${await projectBase()}/videos/${projectId}/script`;
 
-export function getScript(projectId: number | string): Promise<ScriptDoc> {
-  return call<ScriptDoc>(scriptUrl(projectId));
+export async function getScript(projectId: number | string): Promise<ScriptDoc> {
+  return call<ScriptDoc>(await scriptUrl(projectId));
 }
 
-export function putScript(projectId: number | string, source: string): Promise<ScriptDoc> {
-  return call<ScriptDoc>(scriptUrl(projectId), jsonInit("PUT", { source }));
+export async function putScript(projectId: number | string, source: string): Promise<ScriptDoc> {
+  return call<ScriptDoc>(await scriptUrl(projectId), jsonInit("PUT", { source }));
 }
 
-export function parseScript(projectId: number | string, source: string): Promise<ParseResult> {
-  return call<ParseResult>(`${scriptUrl(projectId)}/parse`, jsonInit("POST", { source }));
+export async function parseScript(projectId: number | string, source: string): Promise<ParseResult> {
+  return call<ParseResult>(`${await scriptUrl(projectId)}/parse`, jsonInit("POST", { source }));
 }
 
-export function lockScript(projectId: number | string): Promise<ScriptDoc> {
-  return call<ScriptDoc>(`${scriptUrl(projectId)}/lock`, jsonInit("POST"));
+export async function lockScript(projectId: number | string): Promise<ScriptDoc> {
+  return call<ScriptDoc>(`${await scriptUrl(projectId)}/lock`, jsonInit("POST"));
 }
 
-export function listScriptVersions(projectId: number | string): Promise<ScriptVersion[]> {
-  return call<ScriptVersion[]>(`${scriptUrl(projectId)}/versions`);
+export async function listScriptVersions(projectId: number | string): Promise<ScriptVersion[]> {
+  return call<ScriptVersion[]>(`${await scriptUrl(projectId)}/versions`);
 }
 
 /** Script writer endpoint, implemented by issue #5. */
-export function generateScript(projectId: number | string, topic: string): Promise<ScriptDoc> {
-  return call<ScriptDoc>(`${scriptUrl(projectId)}/generate`, jsonInit("POST", { topic }));
+export async function generateScript(projectId: number | string, topic: string): Promise<ScriptDoc> {
+  return call<ScriptDoc>(`${await scriptUrl(projectId)}/generate`, jsonInit("POST", { topic }));
 }
 
 export interface TakeMarkCreate {
@@ -196,17 +231,18 @@ export interface TakeMark extends TakeMarkCreate {
   created_at: string;
 }
 
-const prompterUrl = (projectId: number | string) => `/api/prompter/${projectId}`;
+const prompterUrl = async (projectId: number | string) =>
+  `${await projectBase()}/videos/${projectId}/prompter`;
 
-export function postTakeMark(projectId: number | string, body: TakeMarkCreate): Promise<TakeMark> {
-  return call<TakeMark>(`${prompterUrl(projectId)}/marks`, jsonInit("POST", body));
+export async function postTakeMark(projectId: number | string, body: TakeMarkCreate): Promise<TakeMark> {
+  return call<TakeMark>(`${await prompterUrl(projectId)}/marks`, jsonInit("POST", body));
 }
 
-export function listTakeMarks(projectId: number | string): Promise<TakeMark[]> {
-  return call<TakeMark[]>(`${prompterUrl(projectId)}/marks`);
+export async function listTakeMarks(projectId: number | string): Promise<TakeMark[]> {
+  return call<TakeMark[]>(`${await prompterUrl(projectId)}/marks`);
 }
 
-// --- Publishing behind approval (/api/publish) ------------------------------------------------
+// --- Publishing behind approval (/api/projects/:id/publications) ------------------------------------------------
 
 export type PublicationStatus = "draft" | "approved" | "scheduled" | "live" | "failed";
 
@@ -261,29 +297,29 @@ export interface PublicationUpdate {
   sponsor?: string | null;
 }
 
-export function listPublications(status?: PublicationStatus): Promise<Publication[]> {
+export async function listPublications(status?: PublicationStatus): Promise<Publication[]> {
   const query = status ? `?status=${encodeURIComponent(status)}` : "";
-  return call<Publication[]>(`/api/publish${query}`);
+  return call<Publication[]>(`${await projectBase()}/publications${query}`);
 }
 
-export function getPublication(id: number): Promise<Publication> {
-  return call<Publication>(`/api/publish/${id}`);
+export async function getPublication(id: number): Promise<Publication> {
+  return call<Publication>(`${await projectBase()}/publications/${id}`);
 }
 
-export function updatePublication(id: number, body: PublicationUpdate): Promise<Publication> {
-  return call<Publication>(`/api/publish/${id}`, jsonInit("PUT", body));
+export async function updatePublication(id: number, body: PublicationUpdate): Promise<Publication> {
+  return call<Publication>(`${await projectBase()}/publications/${id}`, jsonInit("PUT", body));
 }
 
 /** Approve the exact payload hash that was shown; a stale hash is a 409. */
-export function approvePublication(id: number, approvedBy: string, payloadHash: string): Promise<Publication> {
+export async function approvePublication(id: number, approvedBy: string, payloadHash: string): Promise<Publication> {
   return call<Publication>(
-    `/api/publish/${id}/approve`,
+    `${await projectBase()}/publications/${id}/approve`,
     jsonInit("POST", { approved_by: approvedBy, payload_hash: payloadHash }),
   );
 }
 
-export function retryPublication(id: number): Promise<Publication> {
-  return call<Publication>(`/api/publish/${id}/retry`, jsonInit("POST"));
+export async function retryPublication(id: number): Promise<Publication> {
+  return call<Publication>(`${await projectBase()}/publications/${id}/retry`, jsonInit("POST"));
 }
 
 // --- Voice profiles (/api/voices): host voiceprint, blind check, cut-off ----------------------
@@ -356,42 +392,42 @@ export const voiceSampleUrl = (s: VoiceSample) => `/api/voices/samples/${s.clust
 export const voiceClipUrl = (profileId: number, clipId: number) =>
   `/api/voices/${profileId}/check/clips/${clipId}/audio`;
 
-export function getVoiceStatus(): Promise<VoiceStatus> {
+export async function getVoiceStatus(): Promise<VoiceStatus> {
   return call<VoiceStatus>("/api/voices/proposal");
 }
 
-export function discoverVoices(): Promise<VoiceStatus> {
+export async function discoverVoices(): Promise<VoiceStatus> {
   return call<VoiceStatus>("/api/voices/discover", jsonInit("POST"));
 }
 
-export function confirmVoice(profileId: number, confirmedBy: string): Promise<VoiceProfile> {
+export async function confirmVoice(profileId: number, confirmedBy: string): Promise<VoiceProfile> {
   return call<VoiceProfile>(
     `/api/voices/${profileId}/confirm`,
     jsonInit("POST", { confirmed_by: confirmedBy, heard: true }),
   );
 }
 
-export function rejectVoice(profileId: number): Promise<VoiceStatus> {
+export async function rejectVoice(profileId: number): Promise<VoiceStatus> {
   return call<VoiceStatus>(`/api/voices/${profileId}/reject`, jsonInit("POST"));
 }
 
-export function startVoiceCheck(profileId: number): Promise<VoiceClip[]> {
+export async function startVoiceCheck(profileId: number): Promise<VoiceClip[]> {
   return call<VoiceClip[]>(`/api/voices/${profileId}/check`, jsonInit("POST"));
 }
 
-export function listVoiceClips(profileId: number): Promise<VoiceClip[]> {
+export async function listVoiceClips(profileId: number): Promise<VoiceClip[]> {
   return call<VoiceClip[]>(`/api/voices/${profileId}/check/clips`);
 }
 
-export function answerVoiceClip(profileId: number, clipId: number, answer: VoiceAnswer): Promise<VoiceClip> {
+export async function answerVoiceClip(profileId: number, clipId: number, answer: VoiceAnswer): Promise<VoiceClip> {
   return call<VoiceClip>(`/api/voices/${profileId}/check/clips/${clipId}`, jsonInit("PUT", { answer }));
 }
 
-export function getVoiceReport(profileId: number): Promise<VoiceReport> {
+export async function getVoiceReport(profileId: number): Promise<VoiceReport> {
   return call<VoiceReport>(`/api/voices/${profileId}/check/report`);
 }
 
-export function acceptVoiceCutoff(profileId: number, cutoff: number, acceptedBy: string): Promise<VoiceProfile> {
+export async function acceptVoiceCutoff(profileId: number, cutoff: number, acceptedBy: string): Promise<VoiceProfile> {
   return call<VoiceProfile>(
     `/api/voices/${profileId}/cutoff`,
     jsonInit("POST", { cutoff, accepted_by: acceptedBy }),

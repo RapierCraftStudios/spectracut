@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetWorkspace } from "../api";
 import type { Script, ScriptDoc } from "../api";
 import { PENDING_KEY } from "../prompter/marks";
 import { PROMPTER_EMPTY_MESSAGE, LOST_MESSAGE, PrompterRoute } from "./prompter";
@@ -77,9 +78,14 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
+const WORKSPACES = () => json([{ id: 1, slug: "default" }]);
+
 function stubFetch(handler: Handler) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => handler(url, init));
-  vi.stubGlobal("fetch", fetchMock);
+  // The workspace lookup stays out of the mock, so tests only see their own calls.
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url === "/api/projects" ? Promise.resolve(WORKSPACES()) : fetchMock(url, init),
+  );
   return fetchMock;
 }
 
@@ -94,6 +100,7 @@ function renderPrompter() {
 }
 
 beforeEach(() => {
+  resetWorkspace();
   localStorage.clear();
   voice.instances.length = 0;
 });
@@ -150,7 +157,7 @@ describe("PrompterRoute", () => {
     fireEvent.keyDown(window, { key: "r" });
     await waitFor(() => expect(posted).toHaveLength(1));
     const { url, body } = posted[0] as { url: string; body: Record<string, unknown> };
-    expect(url).toBe("/api/prompter/1/marks");
+    expect(url).toBe("/api/projects/1/videos/1/prompter/marks");
     expect(body).toMatchObject({ kind: "retake", script_version: 2, beat_slug: "hook", line_no: 8, offset_ms: 0 });
     expect(new Date(String(body.marked_at)).toISOString()).toBe(body.marked_at);
     expect(await screen.findByText(/Retake marked at line 8/)).toBeTruthy();

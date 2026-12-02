@@ -35,6 +35,7 @@ from spectracut.db.models import (
     YoutubeVodRead,
 )
 from spectracut.ingest import transcript
+from spectracut.ingest.manifest import default_project_id
 from spectracut.render import queue
 from spectracut.render.queue import JobKind
 
@@ -361,7 +362,12 @@ def _upsert_asset(session: Session, vod: YoutubeVod, report: FetchReport) -> Ass
     checksum = asset_checksum(vod.vod_id, report.mode, report.start_s, report.end_s)
     asset = session.exec(select(Asset).where(Asset.checksum == checksum)).first()
     if asset is None:
-        asset = Asset(path=report.media_path or "", checksum=checksum, kind=AssetKind.audio.value)
+        asset = Asset(
+            project_id=default_project_id(session),
+            path=report.media_path or "",
+            checksum=checksum,
+            kind=AssetKind.audio.value,
+        )
     asset.host = report.host or "youtube"
     asset.path = report.media_path or ""
     asset.kind = (AssetKind.audio if report.mode == "audio" else AssetKind.broll).value

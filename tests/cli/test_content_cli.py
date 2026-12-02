@@ -15,7 +15,7 @@ def test_projects_list_empty(tmp_db: str) -> None:
 
 
 def test_projects_list_shows_project_created_through_api(client: TestClient) -> None:
-    client.post("/api/projects", json={"title": "CLI Sees Me", "format": "short"})
+    client.post("/api/projects/1/videos", json={"title": "CLI Sees Me", "format": "short"})
     result = runner.invoke(app, ["projects", "list"])
     assert result.exit_code == 0, result.output
     assert "cli-sees-me\tCLI Sees Me\tshort\tdraft" in result.output

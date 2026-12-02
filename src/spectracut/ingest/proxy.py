@@ -126,7 +126,7 @@ def enqueue_proxy(session: Session, asset: Asset) -> int:
         "asset_id": asset.id,
         "input": asset.path,
         "output": f"rw-proxy-{asset.id}.mp4",
-        "upload": f"/api/assets/{asset.id}/proxy",
+        "upload": f"/api/projects/{asset.project_id}/assets/{asset.id}/proxy",
     }
     job = queue.enqueue(session, JobKind.proxy, payload)
     assert job.id is not None

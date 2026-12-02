@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""/api/prompter/{id}: teleprompter take marks (spike § Route/API map)."""
+"""/api/projects/{id}/videos/{id}/prompter: teleprompter take marks (spike § Route/API map)."""
 
 from __future__ import annotations
 
@@ -8,10 +8,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, col, select
 
+from spectracut.api.projects import ScopedVideo
 from spectracut.db.models import ScriptVersion, TakeMark, TakeMarkCreate, TakeMarkRead, Video
 from spectracut.db.session import get_session
 
-router = APIRouter(prefix="/api/prompter/{project_id}", tags=["prompter"])
+router = APIRouter(
+    prefix="/api/projects/{workspace_id}/videos/{project_id}/prompter",
+    tags=["prompter"],
+    dependencies=ScopedVideo,
+)
 SessionDep = Annotated[Session, Depends(get_session)]
 
 

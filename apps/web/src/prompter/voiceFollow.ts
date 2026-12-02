@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Voice follow (#7): streams the phone mic to WS /api/prompter/:id/align as PCM16LE mono 16 kHz
+// Voice follow (#7): streams the phone mic to WS /api/projects/:ws/videos/:id/prompter/align as PCM16LE mono 16 kHz
 // binary frames of ~100 ms and reports the script line the server hears. Audio only ever lives in
 // memory. A ping every second measures the round trip; p95Ms() is the latency readout.
 
 export type VoiceState = "idle" | "connecting" | "listening" | "stopped";
+
+import { currentWorkspaceId } from "../api";
 
 export const TARGET_RATE = 16_000;
 /** Samples per binary frame: 100 ms at 16 kHz. */
@@ -32,10 +34,15 @@ export interface VoiceFollowOptions {
   now?(): number;
 }
 
-/** ws(s)://<host>/api/prompter/<id>/align for the page's own origin. */
-export function alignUrl(projectId: string | number, loc: Pick<Location, "protocol" | "host"> = window.location): string {
+/** ws(s)://<host>/api/projects/<ws>/videos/<id>/prompter/align for the page's own origin. */
+export function alignUrl(
+  projectId: string | number,
+  loc: Pick<Location, "protocol" | "host"> = window.location,
+  workspaceId: number = currentWorkspaceId(),
+): string {
   const scheme = loc.protocol === "https:" ? "wss:" : "ws:";
-  return `${scheme}//${loc.host}/api/prompter/${encodeURIComponent(String(projectId))}/align`;
+  const video = encodeURIComponent(String(projectId));
+  return `${scheme}//${loc.host}/api/projects/${workspaceId}/videos/${video}/prompter/align`;
 }
 
 /** Box-filter downsample to `outRate` and convert to 16-bit PCM, clipping to [-1, 1]. */
