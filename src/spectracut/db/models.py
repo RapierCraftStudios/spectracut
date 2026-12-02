@@ -1095,6 +1095,14 @@ class PostStreamRun(SQLModel, table=True):
     audio_events, mining, rendering, done, failed). ``candidates`` is the JSON list of the picked
     Short candidates with their per-candidate section fetch, short job, render and draft ids.
     ``missed_at`` is set once when the run has fewer than the minimum drafts at ``deadline_at``.
+
+    Archive ops and the recap trigger (#479): ``story`` is the mined story map (JSON list of
+    segment, start, end, reasons). ``archive`` is the exact JSON payload of the VOD's title and
+    description cleanup, chapters and series playlist, ``archive_hash`` its sha256; it is applied
+    only after an :class:`ArchiveApproval` of that hash (``archive_result``,
+    ``archive_applied_at``, ``archive_error``). ``recap`` is the mission recap's progress (JSON:
+    state, section job ids, render id, draft id, error); ``recap_missed_at`` is set once when no
+    recap draft existed at ``recap_deadline_at``.
     """
 
     id: int | None = Field(default=None, primary_key=True)
@@ -1110,8 +1118,29 @@ class PostStreamRun(SQLModel, table=True):
     error: str | None = Field(default=None, max_length=2000)
     missed_at: datetime | None = None
     finished_at: datetime | None = None
+    story: str = Field(default="[]", sa_type=Text, sa_column_kwargs={"server_default": "[]"})
+    archive: str = Field(default="{}", sa_type=Text, sa_column_kwargs={"server_default": "{}"})
+    archive_hash: str | None = Field(default=None, max_length=64)
+    archive_result: str = Field(
+        default="{}", sa_type=Text, sa_column_kwargs={"server_default": "{}"}
+    )
+    archive_applied_at: datetime | None = None
+    archive_error: str | None = Field(default=None, max_length=2000)
+    recap: str = Field(default="{}", sa_type=Text, sa_column_kwargs={"server_default": "{}"})
+    recap_deadline_at: datetime | None = None
+    recap_missed_at: datetime | None = None
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(default_factory=_now)
+
+
+class ArchiveApproval(SQLModel, table=True):
+    """A recorded human approval of one stream VOD's archive ops payload, by its exact hash."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    run_id: int = Field(foreign_key="poststreamrun.id", index=True)
+    approved_by: str = Field(max_length=64)
+    approved_at: datetime = Field(default_factory=_now)
+    payload_hash: str = Field(max_length=64)
 
 
 class ModerationDraftStatus(StrEnum):

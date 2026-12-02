@@ -19,6 +19,19 @@ within 6 h of a stream ending.
    (times shifted to the section start), then one :class:`Render` and one
    ``publish_queue.create_draft`` per rendered Short.
 
+5. **Archive ops draft** (#479): once the story map is mined, one payload for the VOD (cleaned
+   title and description, chapters from the story map, the project's series playlist) is stored
+   on the run with its ``payload_hash``. It is applied only by ``stream_archive.apply_archive``
+   after one recorded :class:`ArchiveApproval` (``spectracut live archive-apply``), never here.
+6. **Mission recap** (#479): when the 6 h Shorts window closes (so the recap never competes with
+   the Shorts for workers), the story map becomes a ``mission_recap.SegmentMap``
+   (:func:`story_segment_map`), ``mission_recap.plan_recap`` picks the spans, only those
+   sections are fetched (``request_sections``), the recap edit is rendered
+   (``render.split.start_render``) and its render becomes one private draft in the approval
+   queue. ``recap_deadline_at`` = stream end + :data:`RECAP_DEADLINE` (48 h, SpectraCut's own
+   target, not a platform rule); a run with no recap draft by then gets ``recap_missed_at``,
+   reported by :func:`tick` and :func:`run_statuses`.
+
 Every step enqueues only when its job id is not yet recorded on the run and no result or pending
 job exists, so re-running a tick never enqueues a step twice. A run with fewer than
 :data:`MIN_SHORTS` drafts at its deadline gets ``missed_at`` and is reported by :func:`tick` and
@@ -48,7 +61,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
 
 from sqlmodel import Session, col, select
 
@@ -72,17 +85,25 @@ from spectracut.db.models import (
     YoutubeVod,
 )
 from spectracut.distribution import publish_queue
+from spectracut.distribution.chapters import chapters as edit_chapters
+from spectracut.distribution.chapters import format_chapters
 from spectracut.distribution.youtube_channel_ops import Account
+from spectracut.edit import Edit, Transition
+from spectracut.edit import mission_recap as mr
+from spectracut.edit.build import edit_to_otio_json
 from spectracut.ingest import youtube_source as yt
 from spectracut.ingest.transcript import enqueue_transcribe
+from spectracut.live import stream_archive as archive
 from spectracut.live.chat_markers import stream_markers
 from spectracut.live.schedule import YOUTUBE, _connected
 from spectracut.providers.base import TextProvider
-from spectracut.render import queue
+from spectracut.render import queue, split
 from spectracut.render.queue import JobKind, JobStatus
+from spectracut.seo.metadata import fit_chars
 
 POST_STREAM_PRIORITY = 100  # above the normal queue (0): claimed before older backfill jobs
 DEADLINE = timedelta(hours=6)
+RECAP_DEADLINE = timedelta(hours=48)  # stream end to the recap draft in the approval queue
 MIN_SHORTS = 3
 MAX_SHORTS = 5
 SECTION_PAD_S = 1.0  # video fetched either side of a candidate
@@ -112,6 +133,16 @@ OPEN = frozenset(
     }
 )
 
+
+class RecapState(StrEnum):
+    fetching = "fetching"
+    rendering = "rendering"
+    done = "done"
+    failed = "failed"
+
+
+RECAP_CLOSED = frozenset({RecapState.done.value, RecapState.failed.value})
+
 AccountsFor = Callable[[Project], Mapping[str, Account]]
 ChatFor = Callable[[YoutubeVod, float | None], ChatSignal | None]
 
@@ -123,6 +154,10 @@ class TickReport:
     jobs: list[int] = field(default_factory=list)  # job ids enqueued this tick
     drafts: list[int] = field(default_factory=list)  # publication ids created this tick
     missed: list[int] = field(default_factory=list)  # runs newly marked missed
+    archives: list[int] = field(default_factory=list)  # runs whose archive ops were drafted
+    recap_jobs: list[int] = field(default_factory=list)  # recap job ids enqueued this tick
+    recap_drafts: list[int] = field(default_factory=list)  # recap publication ids
+    recap_missed: list[int] = field(default_factory=list)  # runs newly marked recap-missed
 
 
 def _utc(value: datetime) -> datetime:
@@ -194,6 +229,7 @@ def watch(session: Session, now: datetime, accounts_for: AccountsFor) -> list[Po
             stream_id=stream.id,
             state=PostStreamState.fetching_audio.value,
             deadline_at=stream_end(stream, vod, now) + DEADLINE,
+            recap_deadline_at=stream_end(stream, vod, now) + RECAP_DEADLINE,
             vod_id=vod.vod_id,
             created_at=_utc(now),
             updated_at=_utc(now),
@@ -336,13 +372,17 @@ def pick_candidates(
     return ranked[:limit]
 
 
-def _step_mine(ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeVod) -> bool:
-    asset = _asset(ctx, run)
-    transcript = ctx.session.exec(
+def _transcript(session: Session, asset: Asset) -> Transcript | None:
+    return session.exec(
         select(Transcript)
         .where(Transcript.asset_id == asset.id)
         .order_by(col(Transcript.id).desc())
     ).first()
+
+
+def _step_mine(ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeVod) -> bool:
+    asset = _asset(ctx, run)
+    transcript = _transcript(ctx.session, asset)
     features = ctx.session.exec(
         select(AudioEventFeatures).where(AudioEventFeatures.asset_id == asset.id)
     ).first()
@@ -358,6 +398,19 @@ def _step_mine(ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeVo
         duration_s=duration,
         chat=ctx.chat_for(vod, duration),
         markers=stream_markers(ctx.session, stream),
+    )
+    # Saved first: the archive chapters and the recap need it even when no Short is usable.
+    run.story = json.dumps(
+        [
+            {
+                "segment": s.segment,
+                "start": s.start,
+                "end": s.end,
+                "reasons": list(s.reasons),
+                "source": result.story_source,
+            }
+            for s in result.story
+        ]
     )
     chosen = pick_candidates(result.candidates)
     if not chosen:
@@ -576,6 +629,195 @@ def advance_run(ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeV
             break
 
 
+# --- archive ops draft (#479) ---------------------------------------------------------------
+
+
+def _story(run: PostStreamRun) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = json.loads(run.story or "[]")
+    return rows
+
+
+def step_archive(ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeVod) -> None:
+    """Draft the archive ops once the story map exists. A draft only: nothing is applied."""
+    story = _story(run)
+    if not story or run.archive_hash:
+        return
+    try:
+        payload = archive.build_archive(ctx.session, stream, vod, story)
+    except ValueError as e:
+        run.archive_error = str(e)[:2000]
+        return
+    archive.set_archive(run, payload, ctx.now)
+    ctx.report.archives.append(int(run.id or 0))
+
+
+# --- mission recap (#479) -------------------------------------------------------------------
+
+
+def story_segment_map(story: Sequence[Mapping[str, Any]]) -> mr.SegmentMap:
+    """The miner's story map as a recap SegmentMap.
+
+    The miner names ``first_contact`` and has no escalation beat; the recap needs
+    ``first-contact`` then ``escalation``, so that span is split in half between them."""
+    segments: list[mr.Segment] = []
+    for s in story:
+        kind = str(s["segment"]).replace("_", "-")
+        start, end = float(s["start"]), float(s["end"])
+        if kind not in mr.WEIGHTS:
+            raise mr.RecapError(f"unknown story segment {s['segment']!r}")
+        if kind == "first-contact":
+            mid = round((start + end) / 2, 3)
+            segments.append(mr.Segment("first-contact", start, mid))
+            segments.append(mr.Segment("escalation", mid, end))
+        else:
+            segments.append(mr.Segment(cast(mr.SegmentKind, kind), start, end))
+    return mr.SegmentMap(tuple(segments))
+
+
+def _recap(run: PostStreamRun) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(run.recap or "{}")
+    return data
+
+
+def _recap_fail(data: dict[str, Any], message: str) -> None:
+    data["state"] = RecapState.failed.value
+    data["error"] = message[:2000]
+
+
+def _recap_video(ctx: _Ctx, stream: LiveStream) -> Video:
+    slug = f"live-{stream.id}-recap"
+    video = ctx.session.exec(select(Video).where(Video.slug == slug)).first()
+    if video is None:
+        video = Video(
+            project_id=stream.project_id,
+            slug=slug,
+            title=f"Live stream {stream.id} mission recap",
+            format=ProjectFormat.long,
+        )
+        ctx.session.add(video)
+        ctx.session.commit()
+        ctx.session.refresh(video)
+    return video
+
+
+def _recap_plan(ctx: _Ctx, run: PostStreamRun, vod: YoutubeVod) -> mr.RecapPlan:
+    asset = _asset(ctx, run)
+    transcript = _transcript(ctx.session, asset)
+    if transcript is None:
+        raise mr.RecapError("the stream has no transcript")
+    words = [TranscriptWord.model_validate(w) for w in json.loads(transcript.words)]
+    duration = asset.duration_s or vod.duration_s or max([w.end for w in words] + [0.0])
+    return mr.plan_recap(story_segment_map(_story(run)), words, duration)
+
+
+def _recap_draft(
+    ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeVod, data: dict[str, Any]
+) -> None:
+    render = ctx.session.get(Render, int(data["render_id"]))
+    if render is None:
+        _recap_fail(data, f"recap render {data['render_id']} is gone")
+        return
+    if render.status == split.RenderStatus.failed:
+        _recap_fail(data, render.error or f"recap render {render.id} failed")
+        return
+    if not render.output_path:
+        return  # still rendering
+    title, _ = archive.stream_text(stream, vod)
+    description = f"Mission recap of the live stream ({vod.vod_id})."
+    if data.get("chapters"):
+        description += "\n\n" + str(data["chapters"])
+    draft = publish_queue.create_draft(
+        ctx.session,
+        int(data["video_id"]),
+        int(render.id or 0),
+        {
+            "platform": "youtube",
+            "title": fit_chars(f"Mission recap: {archive.clean_title(title)}", 100),
+            "description": description,
+            "privacy": "private",
+            "paid_promotion": False,
+        },
+        _utc(ctx.now),
+    )
+    assert draft.id is not None
+    data["draft_id"] = draft.id
+    data["state"] = RecapState.done.value
+    ctx.report.recap_drafts.append(draft.id)
+
+
+def hard_cuts(edit: Edit) -> Edit:
+    """The edit without its transitions: the renderer has no dissolves yet
+    (``render.graph.pieces`` raises UnsupportedEdit), so the recap renders with hard cuts.
+    Clips, record times and chapter markers are unchanged."""
+    tracks = [
+        t.model_copy(update={"items": [i for i in t.items if not isinstance(i, Transition)]})
+        for t in edit.tracks
+    ]
+    return edit.model_copy(update={"tracks": tracks})
+
+
+def _recap_render(
+    ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeVod, data: dict[str, Any]
+) -> None:
+    try:
+        plan = _recap_plan(ctx, run, vod)
+    except mr.RecapError as e:
+        _recap_fail(data, str(e))
+        return
+    if "section_job_ids" not in data:
+        try:
+            job_ids = mr.request_sections(ctx.session, vod, plan, ctx.allowed_channels)
+        except (yt.ChannelNotAllowed, yt.VodNotFetchable, ValueError) as e:
+            _recap_fail(data, str(e))
+            return
+        data["state"] = RecapState.fetching.value
+        data["section_job_ids"] = job_ids
+        ctx.report.recap_jobs.extend(job_ids)
+    for job_id in data["section_job_ids"]:
+        job = _job(ctx.session, int(job_id))
+        if job is not None and job.status == JobStatus.failed.value:
+            _recap_fail(data, f"recap section fetch job {job.id} failed")
+            return
+    try:
+        media = mr.section_media(ctx.session, vod, plan)
+    except mr.RecapError:
+        return  # sections still being fetched
+    edit = mr.build_recap_edit(plan, media, edit_id=f"recap-{run.id}", name="Mission recap")
+    video = _recap_video(ctx, stream)
+    try:
+        render = split.start_render(
+            ctx.session,
+            video,
+            edit_to_otio_json(hard_cuts(edit)),
+            f"{yt.vod_dir()}/sc-recap-{run.id}.mp4",
+            _utc(ctx.now),
+        )
+    except ValueError as e:  # UnsupportedEdit or an unreadable timeline
+        _recap_fail(data, str(e))
+        return
+    data["state"] = RecapState.rendering.value
+    data["render_id"] = render.id
+    data["video_id"] = video.id
+    data["chapters"] = format_chapters(edit_chapters(edit, mr.recap_titles(plan.segment_map)))
+    render_jobs = [int(i) for i in json.loads(render.job_ids or "[]")]
+    data["render_job_ids"] = render_jobs
+    ctx.report.recap_jobs.extend(render_jobs)
+
+
+def step_recap(ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeVod) -> None:
+    """Advance the mission recap once the Shorts window closed; each step at most once."""
+    data = _recap(run)
+    if data.get("state") in RECAP_CLOSED or not _story(run):
+        return
+    if _utc(ctx.now) < _utc(run.deadline_at):
+        return  # the Shorts get the workers first
+    if data.get("render_id") is None:
+        _recap_render(ctx, run, stream, vod, data)
+    else:
+        _recap_draft(ctx, run, stream, vod, data)
+    run.recap = json.dumps(data, sort_keys=True)
+
+
 # --- deadline -------------------------------------------------------------------------------
 
 
@@ -598,6 +840,27 @@ def check_deadline(session: Session, run: PostStreamRun, now: datetime) -> bool:
     return True
 
 
+def recap_deadline(run: PostStreamRun) -> datetime:
+    """Stream end + RECAP_DEADLINE (derived from the Shorts deadline for older runs)."""
+    if run.recap_deadline_at is not None:
+        return _utc(run.recap_deadline_at)
+    return _utc(run.deadline_at) - DEADLINE + RECAP_DEADLINE
+
+
+def check_recap_deadline(session: Session, run: PostStreamRun, now: datetime) -> bool:
+    """Mark the run recap-missed (once) when no recap draft existed at its 48 h deadline."""
+    deadline = recap_deadline(run)
+    if run.recap_missed_at is not None or _utc(now) < deadline:
+        return False
+    draft_id = _recap(run).get("draft_id")
+    if draft_id is not None:
+        draft = session.get(Publication, int(draft_id))
+        if draft is not None and _utc(draft.created_at) <= deadline:
+            return False
+    run.recap_missed_at = _utc(now)
+    return True
+
+
 # --- tick -----------------------------------------------------------------------------------
 
 
@@ -606,6 +869,22 @@ def _default_provider() -> TextProvider:
 
     provider: TextProvider = get_provider(Service.llm)
     return provider
+
+
+def _snapshot(run: PostStreamRun) -> tuple[Any, ...]:
+    return (
+        run.state,
+        run.job_ids,
+        run.draft_ids,
+        run.candidates,
+        run.missed_at,
+        run.story,
+        run.archive_hash,
+        run.archive_error,
+        run.recap,
+        run.recap_deadline_at,
+        run.recap_missed_at,
+    )
 
 
 def tick(
@@ -625,16 +904,25 @@ def tick(
     ctx = _Ctx(session, now, report, provider, chat_for, allowed_channels)
     for run in session.exec(select(PostStreamRun).order_by(col(PostStreamRun.id))).all():
         stream = session.get(LiveStream, run.stream_id)
-        before = (run.state, run.job_ids, run.draft_ids, run.candidates, run.missed_at)
-        if run.state in OPEN and stream is not None and _allowed(session, stream, accounts_for):
+        before = _snapshot(run)
+        allowed = stream is not None and _allowed(session, stream, accounts_for)
+        if allowed and stream is not None:
             vod = yt.get_vod(session, str(run.vod_id or stream.vod_id))
-            if vod is None:
-                _fail(run, f"VOD {run.vod_id} is no longer listed")
-            else:
-                advance_run(ctx, run, stream, vod)
+            if run.state in OPEN:
+                if vod is None:
+                    _fail(run, f"VOD {run.vod_id} is no longer listed")
+                else:
+                    advance_run(ctx, run, stream, vod)
+            if vod is not None:
+                step_archive(ctx, run, stream, vod)
+                step_recap(ctx, run, stream, vod)
+        if run.recap_deadline_at is None:
+            run.recap_deadline_at = recap_deadline(run)
         if check_deadline(session, run, now):
             report.missed.append(int(run.id or 0))
-        if (run.state, run.job_ids, run.draft_ids, run.candidates, run.missed_at) != before:
+        if check_recap_deadline(session, run, now):
+            report.recap_missed.append(int(run.id or 0))
+        if _snapshot(run) != before:
             run.updated_at = _utc(now)
             session.add(run)
             session.commit()
@@ -652,10 +940,14 @@ class RunStatus:
     jobs: int
     missed: bool
     error: str | None
+    recap_state: str = "waiting"
+    recap_deadline_at: datetime | None = None
+    recap_missed: bool = False
+    archive: str = "none"
 
 
 def run_statuses(session: Session) -> list[RunStatus]:
-    """Every run with its state, deadline, draft count and whether it missed the deadline."""
+    """Every run with its state, deadlines, draft count, recap and archive ops progress."""
     out: list[RunStatus] = []
     for run in session.exec(select(PostStreamRun).order_by(col(PostStreamRun.id))).all():
         out.append(
@@ -668,6 +960,10 @@ def run_statuses(session: Session) -> list[RunStatus]:
                 jobs=len(_ids(run.job_ids)),
                 missed=run.missed_at is not None,
                 error=run.error,
+                recap_state=str(_recap(run).get("state") or "waiting"),
+                recap_deadline_at=recap_deadline(run),
+                recap_missed=run.recap_missed_at is not None,
+                archive=archive.archive_status(session, run),
             )
         )
     return out
