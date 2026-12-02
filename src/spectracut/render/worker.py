@@ -101,6 +101,39 @@ def _render(encoder: str) -> ArgvBuilder:
     return build
 
 
+EMBED_JOB = TRANSCRIBE_JOB.with_name("embed.py")
+
+
+def _embed(device: str) -> ArgvBuilder:
+    """Voice embeddings via the job script (ECAPA; falls back to CPU itself). The payload goes in a
+    spec file: word spans of a long VOD do not fit on a Windows command line."""
+
+    def build(payload: Mapping[str, Any]) -> list[str]:
+        src, dst = _io(payload)
+        mode = str(payload.get("mode") or "")
+        if not mode:
+            raise ValueError("job payload needs 'mode'")
+        fd, spec = tempfile.mkstemp(prefix="sc-embed-", suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(dict(payload), fh)
+        return [
+            sys.executable,
+            str(EMBED_JOB),
+            "--mode",
+            mode,
+            "--input",
+            src,
+            "--output",
+            dst,
+            "--spec",
+            spec,
+            "--device",
+            device,
+        ]
+
+    return build
+
+
 QA_JOB = TRANSCRIBE_JOB.with_name("qa.py")
 
 
@@ -114,12 +147,33 @@ def _qa() -> ArgvBuilder:
     return build
 
 
+FETCH_JOB = TRANSCRIBE_JOB.with_name("fetch.py")
+
+
+def _fetch() -> ArgvBuilder:
+    """YouTube audio or section fetch via the job script (yt-dlp). The payload goes in a spec
+    file like render's; the script writes a JSON report to payload['output']."""
+
+    def build(payload: Mapping[str, Any]) -> list[str]:
+        for key in ("output", "url", "mode"):
+            if key not in payload:
+                raise ValueError(f"job payload needs {key!r}")
+        fd, spec = tempfile.mkstemp(prefix="rw-fetch-", suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(dict(payload), fh)
+        return [sys.executable, str(FETCH_JOB), "--spec", spec, "--output", str(payload["output"])]
+
+    return build
+
+
 GPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.transcode: _ffmpeg(True, "h264_nvenc", "-preset", "p5"),
     JobKind.proxy: _ffmpeg(True, "h264_nvenc", "-vf", "scale=-2:720", "-preset", "p1"),
     JobKind.render: _render("h264_nvenc"),
     JobKind.transcribe: _transcribe("cuda", "float16"),
     JobKind.qa: _qa(),  # CPU work on both tables: ffmpeg analysis filters have no GPU path
+    JobKind.embed: _embed("cuda"),
+    JobKind.fetch: _fetch(),  # network work on both tables
 }
 
 CPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
@@ -128,6 +182,8 @@ CPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.render: _render("libx264"),
     JobKind.transcribe: _transcribe("cpu", "int8"),
     JobKind.qa: _qa(),
+    JobKind.embed: _embed("cpu"),
+    JobKind.fetch: _fetch(),
 }
 
 

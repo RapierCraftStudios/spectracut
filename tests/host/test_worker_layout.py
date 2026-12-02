@@ -18,6 +18,7 @@ MOVED = [
     "host/spectracut_host/worker/jobs/render.py",
     "host/spectracut_host/worker/jobs/qa.py",
     "host/spectracut_host/worker/jobs/transcribe.py",
+    "host/spectracut_host/worker/jobs/embed.py",
     "host/install/gpu-worker.ps1",
     "host/install/footage-watcher.ps1",
     "deploy/deploy.sh",

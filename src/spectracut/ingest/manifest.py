@@ -19,6 +19,7 @@ from spectracut.db.models import (
     AssetKind,
     AssetManifest,
     AssetRead,
+    AssetSource,
 )
 from spectracut.ingest import proxy, transcript
 
@@ -73,7 +74,12 @@ def ingest_manifest(session: Session, manifest: AssetManifest) -> list[Asset]:
             session.delete(same_path)
             session.flush()
         if asset is None:
-            asset = Asset(path=entry.path, checksum=entry.checksum, kind=entry.kind.value)
+            asset = Asset(
+                path=entry.path,
+                checksum=entry.checksum,
+                kind=entry.kind.value,
+                source=AssetSource.local.value,
+            )
         asset.host = entry.host
         asset.path = entry.path
         asset.checksum = entry.checksum
@@ -109,5 +115,10 @@ def asset_to_read(asset: Asset) -> AssetRead:
         proxy_job_id=asset.proxy_job_id,
         transcript_id=asset.transcript_id,
         transcript_job_id=asset.transcript_job_id,
+        source=AssetSource(asset.source),
+        vod_id=asset.vod_id,
+        span_start_s=asset.span_start_s,
+        span_end_s=asset.span_end_s,
+        no_audio=asset.no_audio,
         created_at=asset.created_at,
     )

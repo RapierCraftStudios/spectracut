@@ -62,6 +62,125 @@ The first content project is **ISD** (Indian Spearhead Division, an Arma 3 MilSi
 
 **Rationale**: the engine matches evidence tests to requirements by file name in the validate commands, so the link must name a test file a validate runs. Rejected: adding a validate for `tests/render/test_render_graph.py`, because that file does not exist on this base and the no-copy test in `tests/test_layout.py` already runs.
 
+### Contract conventions for conformance
+
+Issue #451 (amending #375, from #416). A frozen contract is checked by the engine's conformance step, which matches each requirement to evidence by the test file named in a validate command. Two rules follow:
+- A validate row names concrete test files, never a directory.
+- Every deliver requirement, guardrail rows included (raw footage stays off the dev server, GPU jobs run low priority), links a test deliverable that a validate runs.
+
+This supersedes the directory validate V1 of #416 (`uv run pytest -q tests/qa tests/test_layout.py`) and its R1, R10 and R11 links to source-only deliverables. No code changes. #416 is re-planned under these rules; the held children below are unchanged. The epic body of #375 only points at this spike, so it needs no edit.
+
+```forge-replan-dispositions
+{
+  "children": {
+    "376": {
+      "disposition": "unchanged"
+    },
+    "381": {
+      "disposition": "unchanged"
+    },
+    "382": {
+      "disposition": "unchanged"
+    },
+    "383": {
+      "disposition": "unchanged"
+    },
+    "384": {
+      "disposition": "unchanged"
+    },
+    "385": {
+      "disposition": "unchanged"
+    },
+    "386": {
+      "disposition": "unchanged"
+    },
+    "387": {
+      "disposition": "unchanged"
+    },
+    "388": {
+      "disposition": "unchanged"
+    },
+    "389": {
+      "disposition": "unchanged"
+    },
+    "390": {
+      "disposition": "unchanged"
+    },
+    "391": {
+      "disposition": "unchanged"
+    },
+    "392": {
+      "disposition": "unchanged"
+    },
+    "393": {
+      "disposition": "unchanged"
+    },
+    "394": {
+      "disposition": "unchanged"
+    },
+    "395": {
+      "disposition": "unchanged"
+    },
+    "396": {
+      "disposition": "unchanged"
+    },
+    "397": {
+      "disposition": "unchanged"
+    },
+    "398": {
+      "disposition": "unchanged"
+    },
+    "399": {
+      "disposition": "unchanged"
+    },
+    "400": {
+      "disposition": "unchanged"
+    },
+    "401": {
+      "disposition": "unchanged"
+    },
+    "402": {
+      "disposition": "unchanged"
+    },
+    "404": {
+      "disposition": "unchanged"
+    },
+    "405": {
+      "disposition": "unchanged"
+    },
+    "408": {
+      "disposition": "unchanged"
+    },
+    "409": {
+      "disposition": "unchanged"
+    },
+    "410": {
+      "disposition": "unchanged"
+    },
+    "411": {
+      "disposition": "unchanged"
+    },
+    "412": {
+      "disposition": "unchanged"
+    },
+    "413": {
+      "disposition": "unchanged"
+    },
+    "414": {
+      "disposition": "unchanged"
+    },
+    "415": {
+      "disposition": "unchanged"
+    },
+    "418": {
+      "disposition": "unchanged"
+    }
+  }
+}
+```
+
+**Rationale**: a directory validate gives the engine no file name to match, and the contract cannot be edited after it is frozen, so the rule has to hold when the contract is written. Rejected: letting conformance accept a directory as evidence for every test inside it, because it cannot tell which requirement a test covers.
+
 ## Assumptions
 
 - **Users:** marketers and founders who want product videos without a studio; developers and agents that generate video through the MCP server; operators of render hosts. Admins run the hosted cloud.
