@@ -250,7 +250,7 @@ def test_prior_is_injected_and_neutral_by_default() -> None:
 def test_prompt_template_ships_with_the_module() -> None:
     assert gm.__file__.endswith("src/spectracut/clips/gameplay_miner.py")
     assert set(gm._sections()) == {"system", "moment", "story"}
-    system = gm.system_prompt()
+    system = gm.highlight_system_prompt()
     for name in gm.CATEGORIES:
         assert name in system
     assert "3 seconds" in system and "Hindi" in system

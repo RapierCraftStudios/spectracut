@@ -117,7 +117,7 @@ class Evidence:
 
 
 @dataclass
-class Candidate:
+class HighlightCandidate:
     id: str
     start: float
     end: float
@@ -153,13 +153,13 @@ class StorySegment:
 class MiningResult:
     duration_s: float
     chat_present: bool
-    candidates: list[Candidate]
+    candidates: list[HighlightCandidate]
     story: list[StorySegment]
     story_source: str  # llm | heuristic
     dropped: list[dict[str, Any]] = field(default_factory=list)
 
     @property
-    def funny(self) -> list[Candidate]:
+    def funny(self) -> list[HighlightCandidate]:
         return [c for c in self.candidates if c.is_funny]
 
     def to_json(self) -> dict[str, Any]:
@@ -233,7 +233,7 @@ def _fill(template: str, **values: str) -> str:
     return template
 
 
-def system_prompt() -> str:
+def highlight_system_prompt() -> str:
     return _sections()["system"]
 
 
@@ -276,7 +276,7 @@ def seeds(
     duration_s: float,
     max_seeds: int = MAX_SEEDS,
 ) -> list[Seed]:
-    """Candidate moments, merged within SEED_MERGE_S, strongest max_seeds, in time order."""
+    """HighlightCandidate moments, merged within SEED_MERGE_S, strongest max_seeds, in time order."""
     raw: list[Seed] = []
     laughs = [s for s in spans if s.kind == "laughter"]
     for s in spans:
@@ -555,7 +555,7 @@ def story_map(
     duration_s: float,
 ) -> tuple[list[StorySegment], str]:
     completion = provider.complete(
-        system_prompt(),
+        highlight_system_prompt(),
         story_prompt(digest(utts, spans, duration_s), duration_s),
         schema=StoryJudgement.model_json_schema(),
     )
@@ -572,8 +572,8 @@ def story_map(
 # --- entry point ----------------------------------------------------------------------------
 
 
-def _dedupe(cands: list[Candidate]) -> list[Candidate]:
-    kept: list[Candidate] = []
+def _dedupe(cands: list[HighlightCandidate]) -> list[HighlightCandidate]:
+    kept: list[HighlightCandidate] = []
     for c in sorted(cands, key=lambda c: -c.viral_score):
         clash = any(
             max(0.0, min(c.end, k.end) - max(c.start, k.start))
@@ -601,9 +601,9 @@ def mine(
     duration = duration_s or max([w.end for w in words] + [s.end for s in spans] + [0.0])
     starts, ends = start_points(utts, spans), end_points(utts, spans)
     tags = tag_spans(words)
-    system = system_prompt()
+    system = highlight_system_prompt()
     schema = MomentJudgement.model_json_schema()
-    cands: list[Candidate] = []
+    cands: list[HighlightCandidate] = []
     dropped: list[dict[str, Any]] = []
     for seed in seeds(spans, chat, utts, duration, max_seeds):
         completion = provider.complete(system, moment_prompt(utts, seed), schema=schema)
@@ -631,7 +631,7 @@ def mine(
         funny = j.category != NOT_FUNNY and j.funny >= FUNNY_MIN
         found = music_sources(start, end, spans, tags, music_spans)
         cands.append(
-            Candidate(
+            HighlightCandidate(
                 id=f"c{int(start * 10):07d}",
                 start=round(start, 3),
                 end=round(end, 3),
