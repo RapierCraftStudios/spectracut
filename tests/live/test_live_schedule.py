@@ -252,3 +252,37 @@ def test_retry_after_failure_does_not_duplicate_broadcast(session: Session, isd:
     with pytest.raises(queue.QueueConflict):
         schedule.edit_bundle(session, stream, schedule.load_bundle(stream), NOW)
     assert session.get(LiveStream, stream.id) is not None
+
+
+def test_create_stream_persists_live_stream_entity(session: Session, isd: Project) -> None:
+    project_id = isd.id
+    stream = schedule.create_stream(session, project_id or 0, _op(), YT_ONLY, NOW)
+    stream_id = stream.id
+    assert stream_id is not None
+    session.expunge_all()  # read the row back from the database, not the identity map
+
+    row = session.get(LiveStream, stream_id)
+    assert row is not None
+    assert row.project_id == project_id
+    assert row.status == LiveStreamStatus.draft
+    assert row.vod_id is None and row.error is None
+    assert row.scheduled_at.replace(tzinfo=None) == START.replace(tzinfo=None)
+    assert row.payload_hash == queue.payload_hash(schedule.load_bundle(row))
+    assert schedule.load_bundle(row)["youtube"]["title"] == _op().title
+    assert schedule.approvals(session, row) == []  # nothing approved, nothing sent
+
+
+def test_platform_facts_cite_official_docs() -> None:
+    doc = schedule.__doc__ or ""
+    for url in (
+        "https://developers.google.com/youtube/v3/live/docs/liveBroadcasts/insert",
+        "https://developers.google.com/youtube/v3/determine_quota_cost",
+        "https://developers.google.com/youtube/v3/docs/thumbnails/set",
+        "https://developers.google.com/youtube/v3/live/docs/liveBroadcasts)",
+        "https://discord.com/developers/docs/resources/guild-scheduled-event",
+    ):
+        assert url in doc, url
+    assert "lifeCycleStatus" in doc and "liveBroadcastContent" in doc
+    for status in ("complete", "created", "live", "liveStarting", "ready", "revoked", "testing"):
+        assert status in doc, status
+    assert "upcoming" in doc
