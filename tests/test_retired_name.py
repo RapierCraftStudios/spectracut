@@ -82,6 +82,7 @@ def test_web_vitest_skips_the_playwright_journeys() -> None:
     assert '"e2e/**"' in (ROOT / "apps/web/vite.config.ts").read_text()
     assert sorted(p.name for p in (ROOT / "apps/web/e2e").glob("*.spec.ts")) == [
         "approvals.spec.ts",
+        "projects.spec.ts",
         "prompter.spec.ts",
         "script-editor.spec.ts",
         "smoke.spec.ts",

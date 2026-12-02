@@ -94,3 +94,24 @@ def test_contract_conventions_dispositions() -> None:
     children = json.loads(block)["children"]
     assert sorted(children, key=int) == sorted(HELD_CHILDREN, key=int)
     assert {v["disposition"] for v in children.values()} == {"unchanged"}
+
+
+def _live_section() -> str:
+    return TEXT.split("### Contract link for live-stream scheduling (#442)", 1)[1].split(
+        "\n## ", 1
+    )[0]
+
+
+def test_live_stream_link_recorded() -> None:
+    section = _live_section()
+    assert "This supersedes the D6 link of #476" in section
+    assert "tests/live/test_live_schedule.py" in section
+    assert "R1" in section and "R14" in section
+    assert "No code changes" in section
+
+
+def test_live_stream_link_dispositions() -> None:
+    block = _live_section().split("```forge-replan-dispositions", 1)[1].split("```", 1)[0]
+    children = json.loads(block)["children"]
+    assert sorted(children) == ["477", "478", "479"]
+    assert {v["disposition"] for v in children.values()} == {"unchanged"}
