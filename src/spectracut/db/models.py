@@ -392,8 +392,30 @@ class QALoudness(SQLModel):
     true_peak: float  # dBTP
 
 
+class QAMusicSpan(SQLModel):
+    """A stretch of detected music (Content ID risk); ``source`` names the detector."""
+
+    start: float = Field(ge=0)
+    end: float = Field(ge=0)
+    source: str = Field(default="caption", max_length=32)
+    action: str = Field(default="flag", max_length=8)  # flag | mute
+
+
+class QAFlag(SQLModel):
+    """Something the owner should look at before approving: music, personal info, off-topic."""
+
+    kind: str = Field(max_length=32)  # music | personal_info | sensitive | off_topic
+    start: float = Field(ge=0)
+    end: float = Field(ge=0)
+    reason: str = Field(default="", max_length=500)
+    excerpt: str = Field(default="", max_length=500)
+
+
 class QAReport(SQLModel):
-    """Media QA of a final render: black, frozen and silent spans, loudness, and the verdict."""
+    """Media QA of a final render: black, frozen and silent spans, loudness, and the verdict.
+
+    ``music`` and ``flags`` are for review only: they never enter ``issues`` and never fail QA.
+    """
 
     passed: bool
     black: list[QAInterval] = Field(default_factory=list, max_length=10_000)
@@ -401,6 +423,8 @@ class QAReport(SQLModel):
     silence: list[QAInterval] = Field(default_factory=list, max_length=10_000)
     loudness: QALoudness | None = None
     issues: list[str] = Field(default_factory=list, max_length=10_000)
+    music: list[QAMusicSpan] = Field(default_factory=list, max_length=10_000)
+    flags: list[QAFlag] = Field(default_factory=list, max_length=10_000)
 
 
 class RenderCreate(SQLModel):
@@ -595,3 +619,4 @@ class PublicationRead(SQLModel):
     approvals: list[ApprovalRead] = Field(default_factory=list)
     diff: list[FieldDiff] = Field(default_factory=list)
     preview_url: str | None = None
+    qa_flags: list[QAFlag] = Field(default_factory=list)

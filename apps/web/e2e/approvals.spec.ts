@@ -29,6 +29,8 @@ const OTIO = execFileSync(
 
 interface Pub {
   id: number;
+  project_id: number;
+  render_id: number;
   status: string;
   payload_hash: string;
 }
@@ -134,6 +136,27 @@ test("approve with the keyboard, schedule, then the queue is empty", async ({ pa
   await dialog.getByRole("button", { name: "Confirm schedule" }).click();
   await expect(page.getByRole("region", { name: /^Scheduled/ }).getByTestId(`publication-${later.id}`)).toBeVisible();
   await expect(waiting.getByText("Nothing waiting for approval")).toBeVisible();
+});
+
+test("the grid shows QA flags per item", async ({ page, request }) => {
+  await drainWaiting(request);
+  const flagged = await seedDraft(request, `Flagged ${Date.now()}`);
+  await ok(
+    await request.put(`/api/projects/${flagged.project_id}/renders/${flagged.render_id}/qa`, {
+      data: {
+        passed: true,
+        music: [{ start: 5, end: 65, source: "caption", action: "flag" }],
+        flags: [{ kind: "personal_info", start: 70, end: 72, reason: "phone number", excerpt: "call 555 0100" }],
+      },
+    }),
+  );
+  await page.goto("/approvals");
+  const card = page.getByTestId(`publication-${flagged.id}`);
+  await expect(card).toContainText("2 QA flags");
+  await card.getByRole("button").first().click();
+  const list = page.getByRole("list", { name: "QA flags" });
+  await expect(list).toContainText("Music 0:05–1:05");
+  await expect(list).toContainText("Personal info 1:10–1:12 · phone number");
 });
 
 test("layouts at 360, 768 and 1280 in dark and light", async ({ page, request }) => {
