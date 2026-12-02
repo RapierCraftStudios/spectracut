@@ -113,7 +113,7 @@ def test_schedule_isd_op_creates_broadcast_and_drafts_in_one_approval(
     assert stream.payload_hash == queue.payload_hash(json.loads(stream.payload))
     yt, dc, hands = _providers()
 
-    schedule.approve(session, stream, "owner", stream.payload_hash, NOW)
+    schedule.approve_stream(session, stream, "owner", stream.payload_hash, NOW)
     result = schedule.execute(session, stream, yt, dc, hands, ALL, NOW)
 
     assert yt.calls == [
@@ -157,7 +157,7 @@ def test_no_provider_call_without_approval(session: Session, isd: Project) -> No
 def test_edit_invalidates_approval(session: Session, isd: Project) -> None:
     stream = schedule.create_stream(session, isd.id or 0, _op(), ALL, NOW)
     old_hash = stream.payload_hash
-    schedule.approve(session, stream, "owner", old_hash, NOW)
+    schedule.approve_stream(session, stream, "owner", old_hash, NOW)
     edited = schedule.load_bundle(stream)
     edited["youtube"]["title"] = "Op Thunderclap (moved)"
     schedule.edit_bundle(session, stream, edited, NOW)
@@ -169,15 +169,15 @@ def test_edit_invalidates_approval(session: Session, isd: Project) -> None:
     _no_calls(yt, dc, hands)
     stream.status = LiveStreamStatus.draft
     with pytest.raises(queue.StaleApproval):  # the old click cannot approve the new bundle
-        schedule.approve(session, stream, "owner", old_hash, NOW)
-    schedule.approve(session, stream, "owner", stream.payload_hash, NOW)
+        schedule.approve_stream(session, stream, "owner", old_hash, NOW)
+    schedule.approve_stream(session, stream, "owner", stream.payload_hash, NOW)
     schedule.execute(session, stream, yt, dc, hands, ALL, NOW)
     assert yt.calls[0][1] == "Op Thunderclap (moved)"
 
 
 def test_tampered_payload_blocks(session: Session, isd: Project) -> None:
     stream = schedule.create_stream(session, isd.id or 0, _op(), ALL, NOW)
-    schedule.approve(session, stream, "owner", stream.payload_hash, NOW)
+    schedule.approve_stream(session, stream, "owner", stream.payload_hash, NOW)
     bundle = schedule.load_bundle(stream)
     bundle["youtube"]["privacy"] = "private"
     stream.payload = json.dumps(bundle)  # written behind the queue's back
@@ -193,7 +193,7 @@ def test_discord_and_x_ig_skipped_when_not_connected(session: Session, isd: Proj
     for platform in ("discord", "x", "instagram"):
         assert bundle[platform] == {"skipped": "not_connected"}, platform
     yt, dc, hands = _providers()
-    schedule.approve(session, stream, "owner", stream.payload_hash, NOW)
+    schedule.approve_stream(session, stream, "owner", stream.payload_hash, NOW)
     result = schedule.execute(session, stream, yt, dc, hands, YT_ONLY, NOW)
     assert result["skipped"] == {
         "discord": "not_connected",
@@ -206,7 +206,7 @@ def test_discord_and_x_ig_skipped_when_not_connected(session: Session, isd: Proj
 
 def test_discord_disconnected_after_approval_is_not_called(session: Session, isd: Project) -> None:
     stream = schedule.create_stream(session, isd.id or 0, _op(), ALL, NOW)
-    schedule.approve(session, stream, "owner", stream.payload_hash, NOW)
+    schedule.approve_stream(session, stream, "owner", stream.payload_hash, NOW)
     yt, dc, hands = _providers()
     result = schedule.execute(session, stream, yt, dc, hands, {**ALL, **YT_ONLY}, NOW)
     assert dc.calls == [] and result["skipped"]["discord"] == "not_connected"
@@ -217,7 +217,7 @@ def test_youtube_not_connected_blocks_everything(session: Session, isd: Project)
     with pytest.raises(NotConnected):
         schedule.create_stream(session, isd.id or 0, _op(), offline, NOW)
     stream = schedule.create_stream(session, isd.id or 0, _op(), ALL, NOW)
-    schedule.approve(session, stream, "owner", stream.payload_hash, NOW)
+    schedule.approve_stream(session, stream, "owner", stream.payload_hash, NOW)
     yt, dc, hands = _providers()
     with pytest.raises(NotConnected):
         schedule.execute(session, stream, yt, dc, hands, offline, NOW)
@@ -230,7 +230,7 @@ def test_account_of_another_project_does_not_act(session: Session, isd: Project)
         schedule.create_stream(session, isd.id or 0, _op(), other, NOW)
     stream = schedule.create_stream(session, isd.id or 0, _op(), ALL, NOW)
     assert stream.project_id == isd.id
-    schedule.approve(session, stream, "owner", stream.payload_hash, NOW)
+    schedule.approve_stream(session, stream, "owner", stream.payload_hash, NOW)
     yt, dc, hands = _providers()
     with pytest.raises(NotConnected):
         schedule.execute(session, stream, yt, dc, hands, other, NOW)
@@ -239,7 +239,7 @@ def test_account_of_another_project_does_not_act(session: Session, isd: Project)
 
 def test_retry_after_failure_does_not_duplicate_broadcast(session: Session, isd: Project) -> None:
     stream = schedule.create_stream(session, isd.id or 0, _op(), ALL, NOW)
-    schedule.approve(session, stream, "owner", stream.payload_hash, NOW)
+    schedule.approve_stream(session, stream, "owner", stream.payload_hash, NOW)
     yt, dc, hands = FakeYouTube(fail=True), FakeDiscord(), FakeHands()
     with pytest.raises(queue.PublishFailed):
         schedule.execute(session, stream, yt, dc, hands, ALL, NOW)
@@ -269,7 +269,7 @@ def test_create_stream_persists_live_stream_entity(session: Session, isd: Projec
     assert row.scheduled_at.replace(tzinfo=None) == START.replace(tzinfo=None)
     assert row.payload_hash == queue.payload_hash(schedule.load_bundle(row))
     assert schedule.load_bundle(row)["youtube"]["title"] == _op().title
-    assert schedule.approvals(session, row) == []  # nothing approved, nothing sent
+    assert schedule.stream_approvals(session, row) == []  # nothing approved, nothing sent
 
 
 def test_platform_facts_cite_official_docs() -> None:

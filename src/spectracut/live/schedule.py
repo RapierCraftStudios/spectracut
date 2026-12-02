@@ -212,7 +212,7 @@ def edit_bundle(
     return stream
 
 
-def approvals(session: Session, stream: LiveStream) -> list[LiveApproval]:
+def stream_approvals(session: Session, stream: LiveStream) -> list[LiveApproval]:
     return list(
         session.exec(
             select(LiveApproval)
@@ -222,7 +222,7 @@ def approvals(session: Session, stream: LiveStream) -> list[LiveApproval]:
     )
 
 
-def approve(
+def approve_stream(
     session: Session, stream: LiveStream, approved_by: str, shown_hash: str, now: datetime
 ) -> LiveApproval:
     """Record one approval of the whole bundle the human saw (by the hash it displayed)."""
@@ -253,7 +253,7 @@ def require_live_approval(
     current = queue.payload_hash(load_bundle(stream))
     if current != stream.payload_hash:
         raise queue.NotApproved("bundle changed since its hash was recorded")
-    for approval in reversed(approvals(session, stream)):
+    for approval in reversed(stream_approvals(session, stream)):
         if approval.payload_hash == current:
             return approval
     raise queue.NotApproved(f"stream {stream.id} has no approval for bundle {current[:12]}")
