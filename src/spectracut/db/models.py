@@ -6,9 +6,14 @@ from __future__ import annotations
 import re
 from datetime import UTC, date, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import (
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 from sqlalchemy import Text, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
@@ -311,12 +316,30 @@ class TranscriptWord(SQLModel):
     start: float = Field(ge=0)
     end: float = Field(ge=0)
     confidence: float = Field(ge=0, le=1)
+    # Voice profiles (spectracut.ingest.voice): set once the word is scored against the host's
+    # frozen voiceprint. speaker is the profile name or "other"; quote_grade marks words at or
+    # above the profile's quote cut-off.
+    speaker: str | None = Field(default=None, max_length=64)
+    similarity: float | None = Field(default=None, ge=-1, le=1)
+    quote_grade: bool = False
 
     @model_validator(mode="after")
     def _end_after_start(self) -> TranscriptWord:
         if self.end < self.start:
             raise ValueError("word end must not be before its start")
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_unscored(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Unscored words keep the original four-field shape."""
+        data: dict[str, Any] = handler(self)
+        if data.get("speaker") is None:
+            data.pop("speaker", None)
+        if data.get("similarity") is None:
+            data.pop("similarity", None)
+        if not data.get("quote_grade"):
+            data.pop("quote_grade", None)
+        return data
 
 
 class TranscriptUpload(SQLModel):
@@ -345,6 +368,187 @@ class AssetDetail(AssetRead):
     """The asset view: the asset plus its transcript once the transcribe job is done."""
 
     transcript: TranscriptRead | None = None
+
+
+# --- Voice profiles (issue #410: host voiceprint, per-word speaker labels, blind validation) -----
+
+MAX_EMBEDDING_DIMS = 1024
+MAX_VOICE_UPLOAD_CLUSTERS = 64
+MAX_VOICE_SAMPLE_B64 = 400_000  # a few seconds of opus, base64
+
+
+class VoiceProfile(SQLModel, table=True):
+    """A voice the owner confirmed by ear (status frozen), or the current proposal.
+
+    The embedding is the talk-time weighted mean of the linked per-video clusters. Once frozen it
+    never changes; only the cut-off moves, after a blind validation the owner accepts.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    name: str = Field(default="host", max_length=64)
+    status: str = Field(default="proposed", max_length=16)  # proposed|frozen|rejected
+    embedding: str = Field(default="[]", sa_type=Text)
+    cluster_ids: str = Field(default="[]", sa_type=Text)
+    video_count: int = 0
+    talk_s: float = 0.0
+    confirmed_by: str | None = Field(default=None, max_length=128)
+    confirmed_at: datetime | None = None
+    frozen_at: datetime | None = None
+    cutoff: float = 0.32
+    cutoff_validated: bool = False
+    cutoff_accepted_by: str | None = Field(default=None, max_length=128)
+    quote_cutoff: float = 0.55
+    precision: float | None = None
+    recall: float | None = None
+    created_at: datetime = Field(default_factory=_now)
+
+
+class VoiceCluster(SQLModel, table=True):
+    """One speaker inside one video: centroid of its ECAPA windows, talk time, by-ear samples."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    asset_id: int = Field(index=True)
+    centroid: str = Field(default="[]", sa_type=Text)
+    talk_s: float = 0.0
+    windows: int = 0
+    samples: str = Field(default="[]", sa_type=Text)  # [{"start", "end", "audio_path"}]
+    created_at: datetime = Field(default_factory=_now)
+
+
+class VoiceCheckClip(SQLModel, table=True):
+    """One blind validation clip: a line drawn from a similarity stratum, and the owner's answer."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    profile_id: int = Field(index=True)
+    asset_id: int
+    start: float
+    end: float
+    similarity: float
+    stratum: int
+    population: int  # lines in this stratum across the profile's transcripts
+    audio_path: str | None = Field(default=None, max_length=1024)
+    answer: str | None = Field(default=None, max_length=8)  # host|other|unsure
+    answered_at: datetime | None = None
+    created_at: datetime = Field(default_factory=_now)
+
+
+class VoiceSampleIn(SQLModel):
+    start: float = Field(ge=0)
+    end: float = Field(ge=0)
+    audio: str = Field(default="", max_length=MAX_VOICE_SAMPLE_B64)  # base64 opus
+
+
+class VoiceClusterIn(SQLModel):
+    centroid: list[float] = Field(min_length=1, max_length=MAX_EMBEDDING_DIMS)
+    talk_s: float = Field(ge=0)
+    windows: int = Field(ge=0)
+    samples: list[VoiceSampleIn] = Field(default_factory=list, max_length=5)
+
+
+class VoiceClusterUpload(SQLModel):
+    """What the embed job writes in clusters mode for one asset."""
+
+    embedder: str = Field(default="", max_length=64)
+    clusters: list[VoiceClusterIn] = Field(
+        default_factory=list, max_length=MAX_VOICE_UPLOAD_CLUSTERS
+    )
+
+
+class VoiceScoreUpload(SQLModel):
+    """What the embed job writes in score mode: one similarity per transcript word, in order."""
+
+    profile_id: int
+    similarities: list[float | None] = Field(default_factory=list, max_length=MAX_TRANSCRIPT_WORDS)
+
+
+class VoiceClipAudio(SQLModel):
+    id: int
+    audio: str = Field(min_length=1, max_length=MAX_VOICE_SAMPLE_B64)
+
+
+class VoiceClipUpload(SQLModel):
+    """What the embed job writes in clips mode: the blind clips' audio."""
+
+    clips: list[VoiceClipAudio] = Field(default_factory=list, max_length=200)
+
+
+class VoiceSampleRead(SQLModel):
+    cluster_id: int
+    index: int
+    asset_id: int
+    start: float
+    end: float
+
+
+class VoiceProfileRead(SQLModel):
+    id: int
+    name: str
+    status: str
+    video_count: int
+    talk_s: float
+    confirmed_by: str | None
+    confirmed_at: datetime | None
+    frozen_at: datetime | None
+    cutoff: float
+    cutoff_validated: bool
+    cutoff_accepted_by: str | None
+    quote_cutoff: float
+    precision: float | None
+    recall: float | None
+    samples: list[VoiceSampleRead] = Field(default_factory=list)
+    created_at: datetime
+
+
+class VoiceStatus(SQLModel):
+    """The voice-check page's view: the profile (frozen, else proposed) and discovery progress."""
+
+    profile: VoiceProfileRead | None
+    transcribed_assets: int
+    analysed_assets: int
+    pending_jobs: int
+
+
+class VoiceConfirm(SQLModel):
+    confirmed_by: str = Field(min_length=1, max_length=128)
+    heard: bool
+
+
+class VoiceCheckClipRead(SQLModel):
+    """A blind clip: no similarity, no stratum."""
+
+    id: int
+    asset_id: int
+    start: float
+    end: float
+    has_audio: bool
+    answer: str | None
+
+
+class VoiceCheckAnswer(SQLModel):
+    answer: Literal["host", "other", "unsure"]
+
+
+class VoiceCutoffPoint(SQLModel):
+    cutoff: float
+    precision: float | None
+    recall: float | None
+    f1: float | None
+
+
+class VoiceReport(SQLModel):
+    profile_id: int
+    clips: int
+    answered: int
+    population: int
+    points: list[VoiceCutoffPoint]
+    suggested: VoiceCutoffPoint | None
+    stored_cutoff: float
+    cutoff_validated: bool
+
+
+class VoiceCutoffAccept(SQLModel):
+    cutoff: float = Field(ge=-1, le=1)
+    accepted_by: str = Field(min_length=1, max_length=128)
 
 
 # --- Renders (spike § Runtime topology: final renders split across free GPUs) ------------------

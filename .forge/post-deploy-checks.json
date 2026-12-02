@@ -43,5 +43,10 @@
     "run": "bash deploy/deploy.sh check-tailnet",
     "pass": "exit 0",
     "timeout": 60
+  },
+  "voice-isd-cutoff-precision-recall": {
+    "run": "cd \"${SPECTRACUT_REPO:-$HOME/Projects/SpectraCut}\" && uv run python -m spectracut.ingest.voice_validation report",
+    "pass": "/cutoff=-?\\d\\.\\d\\d precision=(0\\.(8[5-9]|9\\d)|1\\.00) recall=(0\\.[89]\\d|1\\.00)/",
+    "timeout": 120
   }
 }

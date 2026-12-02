@@ -126,6 +126,12 @@ def store_transcript(
     session.commit()
     session.refresh(row)
     session.refresh(asset)
+    # Once the host's voice is frozen, every new transcript is scored against it.
+    from spectracut.ingest import voice  # voice imports this module
+
+    profile = voice.frozen_profile(session)
+    if profile is not None and row.word_count:
+        voice.queue_score(session, asset, profile)
     return row
 
 

@@ -45,8 +45,11 @@ def _spec(argv: list[str]) -> dict[str, Any]:
 def test_cpu_and_gpu_executors_cover_the_same_job_kinds() -> None:
     assert set(CPU_EXECUTORS) == set(GPU_EXECUTORS) == set(JobKind)
     for kind in JobKind:
-        cpu_argv = CPU_EXECUTORS[kind](PAYLOAD)
-        gpu_argv = GPU_EXECUTORS[kind](PAYLOAD)
+        payload = {**PAYLOAD, "mode": "clusters"} if kind == JobKind.embed else PAYLOAD
+        cpu_argv = CPU_EXECUTORS[kind](payload)
+        gpu_argv = GPU_EXECUTORS[kind](payload)
+        if kind == JobKind.embed:  # spec file too: word spans of a long VOD
+            assert _spec(cpu_argv) == _spec(gpu_argv) == payload
         if kind == JobKind.render:  # the payload goes in a spec file, not on the command line
             assert cpu_argv[:2] == [sys.executable, str(RENDER_JOB)]
             assert cpu_argv[cpu_argv.index("--encoder") + 1] == "libx264"
