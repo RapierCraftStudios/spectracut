@@ -22,7 +22,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlmodel import Session, select
 from starlette.concurrency import run_in_threadpool
 
-from spectracut.db.models import Project, ScriptVersion
+from spectracut.db.models import ScriptVersion, Video
 from spectracut.db.session import get_engine
 from spectracut.prompter.align import Position, ScriptAligner, spoken_lines
 from spectracut.prompter.asr import AsrUnavailable, StreamingAsr, make_asr
@@ -40,7 +40,7 @@ class AlignClose(Exception):
 
 def _locked_source(project_id: int, script_version: int) -> str:
     with Session(get_engine()) as session:
-        if session.get(Project, project_id) is None:
+        if session.get(Video, project_id) is None:
             raise AlignClose(4404, "project_not_found")
         row = session.exec(
             select(ScriptVersion).where(

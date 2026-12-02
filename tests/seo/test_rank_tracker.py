@@ -8,12 +8,13 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlmodel import Session, select
 
+from spectracut.api.projects import ensure_default_project
 from spectracut.db.models import (
-    Project,
     Publication,
     RankObservation,
     Render,
     SearchTrafficShare,
+    Video,
 )
 from spectracut.providers.service_mocks import MockYouTube
 from spectracut.seo import rank_tracker
@@ -23,7 +24,9 @@ QUERIES = ["arma 3 operation recap", "isd arma 3"]
 
 
 def publication(session: Session, remote_id: str | None, queries: list[str]) -> Publication:
-    project = Project(title="ISD", slug=f"isd-{remote_id}")
+    project = Video(
+        title="ISD", slug=f"isd-{remote_id}", project_id=ensure_default_project(session).id or 0
+    )
     session.add(project)
     session.commit()
     render = Render(

@@ -12,13 +12,14 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
+from spectracut.api.projects import ensure_default_project
 from spectracut.db.models import (
     Asset,
-    Project,
     QAMusicSpan,
     QAReport,
     Render,
     Transcript,
+    Video,
 )
 from spectracut.edit import Clip, Edit, FrameRate, Track
 from spectracut.edit.build import edit_to_otio_json
@@ -67,7 +68,9 @@ def add_transcript(session: Session, path: str, words: list[tuple[str, float, fl
 
 
 def new_render(session: Session, tmp_path: Path) -> Render:
-    project = Project(title="Review", slug="review")
+    project = Video(
+        title="Review", slug="review", project_id=ensure_default_project(session).id or 0
+    )
     session.add(project)
     session.commit()
     gone = str(tmp_path / "never-written" / "final.mp4")  # no media exists on this server

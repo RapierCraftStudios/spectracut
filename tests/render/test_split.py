@@ -17,7 +17,8 @@ from typing import Any
 import pytest
 from sqlmodel import Session, SQLModel, create_engine
 
-from spectracut.db.models import Project, Render, RenderJob, WorkerHeartbeat
+from spectracut.api.projects import ensure_default_project
+from spectracut.db.models import Render, RenderJob, Video, WorkerHeartbeat
 from spectracut.edit import Clip, Edit, FrameRate, Gap, Track
 from spectracut.edit.build import edit_to_otio_json
 from spectracut.render import queue, split
@@ -64,15 +65,17 @@ def session(tmp_path: Path) -> Iterator[Session]:
 
 
 @pytest.fixture
-def project(session: Session) -> Project:
-    p = Project(title="Render test", slug="render-test")
+def project(session: Session) -> Video:
+    p = Video(
+        title="Render test", slug="render-test", project_id=ensure_default_project(session).id or 0
+    )
     session.add(p)
     session.commit()
     session.refresh(p)
     return p
 
 
-def start(session: Session, project: Project, edit: Edit = EDIT) -> Render:
+def start(session: Session, project: Video, edit: Edit = EDIT) -> Render:
     return split.start_render(
         session, project, edit_to_otio_json(edit), "D:/out/final.mp4", T0, min_segment_s=1
     )
@@ -123,7 +126,7 @@ def test_plan_is_contiguous_and_complete(n: int, minimum: int) -> None:
 
 
 def test_two_free_gpus_get_one_segment_each_at_the_same_time(
-    session: Session, project: Project
+    session: Session, project: Video
 ) -> None:
     beat(session, "gpu-a")
     beat(session, "gpu-b")
@@ -140,7 +143,7 @@ def test_two_free_gpus_get_one_segment_each_at_the_same_time(
     assert (a.status, b.status) == ("claimed", "claimed")
 
 
-def test_b_first_claims_too(session: Session, project: Project) -> None:
+def test_b_first_claims_too(session: Session, project: Video) -> None:
     beat(session, "gpu-a", free=6000)
     beat(session, "gpu-b", free=9000)  # the picker ranks b first
     render = start(session, project)
@@ -149,7 +152,7 @@ def test_b_first_claims_too(session: Session, project: Project) -> None:
     assert a is not None and b is not None and {a.id, b.id} == set(json.loads(render.job_ids))
 
 
-def test_one_free_gpu_gives_one_segment(session: Session, project: Project) -> None:
+def test_one_free_gpu_gives_one_segment(session: Session, project: Video) -> None:
     beat(session, "gpu-a")
     beat(session, "cpu-1", caps=("cpu", "ffmpeg"))  # not a GPU card
     render = start(session, project)
@@ -157,12 +160,12 @@ def test_one_free_gpu_gives_one_segment(session: Session, project: Project) -> N
     assert [(p["start_frame"], p["end_frame"]) for p in payloads(session, render)] == [(0, 2000)]
 
 
-def test_no_free_gpu_still_renders_in_one_segment(session: Session, project: Project) -> None:
+def test_no_free_gpu_still_renders_in_one_segment(session: Session, project: Video) -> None:
     assert start(session, project).segments == 1
 
 
 def test_concat_waits_for_every_segment_then_preview_is_queued(
-    session: Session, project: Project
+    session: Session, project: Video
 ) -> None:
     beat(session, "gpu-a")
     beat(session, "gpu-b")
@@ -209,7 +212,7 @@ def test_concat_waits_for_every_segment_then_preview_is_queued(
     assert after_concat.qa_status == "pending"
 
 
-def _through_concat(session: Session, project: Project) -> Render:
+def _through_concat(session: Session, project: Video) -> Render:
     beat(session, "gpu-a")
     start(session, project, make_edit(FrameRate(numerator=30), [clip("c1", "a.mp4", 0, 300)]))
     for _ in range(2):  # the one segment, then the concat
@@ -221,7 +224,7 @@ def _through_concat(session: Session, project: Project) -> Render:
 
 
 def test_a_failed_qa_job_is_a_qa_error_not_a_render_failure(
-    session: Session, project: Project
+    session: Session, project: Video
 ) -> None:
     render = _through_concat(session, project)
     preview = queue.next_job_for(session, "gpu-a", T0)
@@ -239,7 +242,7 @@ def test_a_failed_qa_job_is_a_qa_error_not_a_render_failure(
 
 
 def test_a_finished_qa_job_leaves_the_verdict_to_the_report(
-    session: Session, project: Project
+    session: Session, project: Video
 ) -> None:
     render = _through_concat(session, project)
     preview = queue.next_job_for(session, "gpu-a", T0)
@@ -254,7 +257,7 @@ def test_a_finished_qa_job_leaves_the_verdict_to_the_report(
     assert after is not None and after.qa_status == "failed" and after.status == "previewing"
 
 
-def test_a_failed_segment_fails_the_render(session: Session, project: Project) -> None:
+def test_a_failed_segment_fails_the_render(session: Session, project: Video) -> None:
     beat(session, "gpu-a")
     beat(session, "gpu-b")
     start(session, project)
@@ -277,7 +280,7 @@ def test_advance_ignores_jobs_that_are_not_a_renders(session: Session) -> None:
 
 
 def test_unparsable_otio_is_rejected_before_anything_is_queued(
-    session: Session, project: Project
+    session: Session, project: Video
 ) -> None:
     for bad in ("{}", "not json", '{"OTIO_SCHEMA": "Clip.2"}'):
         with pytest.raises(ValueError):

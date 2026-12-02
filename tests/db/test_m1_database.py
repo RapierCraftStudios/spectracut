@@ -40,7 +40,8 @@ def test_m1_database_upgrades_to_head_and_keeps_rows(m1_db: Path) -> None:
     engine = get_engine()
     assert {"worker", "renderjob", "asset", "transcript"} <= set(inspect(engine).get_table_names())
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT slug FROM project")).scalars().all() == ["m1-video"]
+        assert conn.execute(text("SELECT slug FROM video")).scalars().all() == ["m1-video"]
+        assert conn.execute(text("SELECT slug FROM project")).scalars().all() == ["default"]
         revision = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
     assert [revision] == ScriptDirectory.from_config(alembic_config()).get_heads()
 
@@ -54,6 +55,9 @@ def test_new_variable_wins_over_the_old_one(m1_db: Path, monkeypatch: pytest.Mon
 # Every revision in db/migrations is a Reelwright M1 revision; an install may sit at any of them.
 M1_REVISIONS = ["0001", "0004", "0007", "0008"]
 Row = dict[str, Any]
+# Revision 0015 renamed the video-level ``project`` table to ``video`` (a new ``project`` is the
+# brand workspace the videos now sit under).
+RENAMED = {"project": "video"}
 
 
 def _value(table: str, col: Column[Any], seeded: dict[str, Row]) -> Any:
@@ -115,7 +119,7 @@ def test_copy_of_m1_database_migrates_without_data_loss(
     after.reflect(engine)
     with engine.connect() as conn:
         for table, row in seeded.items():
-            rows = conn.execute(after.tables[table].select()).mappings().all()
+            rows = conn.execute(after.tables[RENAMED.get(table, table)].select()).mappings().all()
             assert len(rows) == 1, table
             assert {k: rows[0][k] for k in row} == row, table
         head = conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one()

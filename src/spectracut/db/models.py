@@ -29,26 +29,53 @@ def _now() -> datetime:
 
 
 class ProjectBase(SQLModel):
+    """A content project: one brand workspace (spike § Content projects: the merged data model)."""
+
+    name: str = Field(min_length=1, max_length=200)
+    voice_guide: str = Field(default="", sa_type=Text)
+    house_style: str = Field(default="", sa_type=Text)
+    audience: str = Field(default="", sa_type=Text)
+    # JSON documents kept as text, like ``Render.job_ids``.
+    goals: str = Field(default="[]", sa_type=Text)
+    platform_accounts: str = Field(default="{}", sa_type=Text)
+    sources: str = Field(default="[]", sa_type=Text)
+
+
+class Project(ProjectBase, table=True):
+    """One brand workspace. Every Video sits under one; migration 0015 makes the default one."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    slug: str = Field(index=True, unique=True, max_length=220)
+    created_at: datetime = Field(default_factory=_now)
+
+
+DEFAULT_PROJECT_SLUG = "default"
+DEFAULT_PROJECT_NAME = "Default"
+
+
+class VideoBase(SQLModel):
     title: str = Field(min_length=1, max_length=200)
     format: ProjectFormat = ProjectFormat.long
     target_publish_date: date | None = None
 
 
-class Project(ProjectBase, table=True):
-    """One video."""
+class Video(VideoBase, table=True):
+    """One video under a workspace Project (was the video-level ``Project`` before 0015)."""
 
     id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
     slug: str = Field(index=True, unique=True, max_length=220)
     status: str = Field(default="draft", max_length=32)
     created_at: datetime = Field(default_factory=_now)
 
 
-class ProjectCreate(ProjectBase):
+class VideoCreate(VideoBase):
     pass
 
 
-class ProjectRead(ProjectBase):
+class VideoRead(VideoBase):
     id: int
+    project_id: int
     slug: str
     status: str
     created_at: datetime
@@ -60,7 +87,7 @@ class ScriptVersion(SQLModel, table=True):
     __table_args__ = (UniqueConstraint("project_id", "version"),)
 
     id: int | None = Field(default=None, primary_key=True)
-    project_id: int = Field(foreign_key="project.id", index=True)
+    project_id: int = Field(foreign_key="video.id", index=True)
     version: int
     source: str = Field(sa_type=Text)
     locked_at: datetime | None = None
@@ -95,7 +122,7 @@ class TakeMark(SQLModel, table=True):
     """
 
     id: int | None = Field(default=None, primary_key=True)
-    project_id: int = Field(foreign_key="project.id", index=True)
+    project_id: int = Field(foreign_key="video.id", index=True)
     script_version_id: int = Field(foreign_key="scriptversion.id", index=True)
     kind: str = Field(default=TakeMarkKind.retake.value, max_length=16)
     beat_slug: str = Field(max_length=64)
@@ -644,7 +671,7 @@ class Render(SQLModel, table=True):
     """
 
     id: int | None = Field(default=None, primary_key=True)
-    project_id: int = Field(foreign_key="project.id", index=True)
+    project_id: int = Field(foreign_key="video.id", index=True)
     status: str = Field(default="queued", max_length=16)
     otio: str = Field(sa_type=Text)
     fps_num: int
@@ -759,7 +786,7 @@ class Publication(SQLModel, table=True):
     """
 
     id: int | None = Field(default=None, primary_key=True)
-    project_id: int = Field(foreign_key="project.id", index=True)
+    project_id: int = Field(foreign_key="video.id", index=True)
     render_id: int = Field(foreign_key="render.id", index=True)
     platform: str = Field(default="youtube", max_length=16)
     status: str = Field(default=PublicationStatus.draft.value, index=True, max_length=16)
@@ -791,7 +818,7 @@ class RankObservation(SQLModel, table=True):
     )
 
     id: int | None = Field(default=None, primary_key=True)
-    project_id: int = Field(foreign_key="project.id", index=True)
+    project_id: int = Field(foreign_key="video.id", index=True)
     publication_id: int = Field(foreign_key="publication.id", index=True)
     video_id: str = Field(max_length=128)
     query: str = Field(max_length=200)
@@ -808,7 +835,7 @@ class SearchTrafficShare(SQLModel, table=True):
     )
 
     id: int | None = Field(default=None, primary_key=True)
-    project_id: int = Field(foreign_key="project.id", index=True)
+    project_id: int = Field(foreign_key="video.id", index=True)
     publication_id: int = Field(foreign_key="publication.id", index=True)
     video_id: str = Field(max_length=128)
     day: date

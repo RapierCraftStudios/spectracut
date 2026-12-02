@@ -9,7 +9,8 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
-from spectracut.db.models import Project, Render
+from spectracut.api.projects import ensure_default_project
+from spectracut.db.models import Render, Video
 from spectracut.edit.build import edit_to_otio_json
 
 from .fixtures import beat_edit
@@ -27,7 +28,9 @@ def session() -> Iterator[Session]:
 
 @pytest.fixture
 def render(session: Session) -> Render:
-    project = Project(title="Publish", slug="publish")
+    project = Video(
+        title="Publish", slug="publish", project_id=ensure_default_project(session).id or 0
+    )
     session.add(project)
     session.commit()
     session.refresh(project)
