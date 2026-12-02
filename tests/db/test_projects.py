@@ -13,6 +13,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlmodel import Session, SQLModel
 
 from spectracut.api.projects import ensure_default_project
+from spectracut.db.legacy import _OLD_PREFIX
 from spectracut.db.models import DEFAULT_PROJECT_SLUG, Project, Video
 from spectracut.db.session import alembic_config, get_engine, migrate
 
@@ -33,7 +34,7 @@ def _sha256(path: Path) -> str:
 
 
 def _point_at(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("REELWRIGHT_DB_URL", raising=False)
+    monkeypatch.delenv(f"{_OLD_PREFIX}DB_URL", raising=False)
     monkeypatch.setenv("SPECTRACUT_DB_URL", f"sqlite:///{path}")
 
 
