@@ -209,7 +209,7 @@ def test_workspace_project_holds_brand_identity_and_owns_videos(tmp_path: Path) 
     with Session(engine) as session:
         first = ensure_default_project(session)
         assert ensure_default_project(session).id == first.id
-        video = Video(title="v", slug="v", project_id=first.id)
+        video = Video(title="v", slug="v", project_id=first.id or 0)
         session.add(video)
         session.commit()
         session.refresh(video)
