@@ -12,7 +12,17 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from spectracut.api import assets as assets_api
-from spectracut.api import edit, projects, prompter, prompter_ws, publish, render, script, workers
+from spectracut.api import (
+    edit,
+    projects,
+    prompter,
+    prompter_ws,
+    publish,
+    render,
+    script,
+    workers,
+    youtube,
+)
 from spectracut.db.legacy import setting
 from spectracut.db.session import migrate
 
@@ -67,5 +77,6 @@ def create_app() -> FastAPI:
     app.include_router(render.router)
     app.include_router(publish.drafts)
     app.include_router(publish.router)
+    app.include_router(youtube.router)
     mount_web(app, web_dist())
     return app

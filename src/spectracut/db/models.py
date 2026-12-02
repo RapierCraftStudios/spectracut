@@ -244,7 +244,18 @@ class Asset(SQLModel, table=True):
     proxy_job_id: int | None = None
     transcript_id: int | None = None
     transcript_job_id: int | None = None
+    # Where the media came from: a local capture folder, or a YouTube VOD (whole or one span).
+    source: str = Field(default="local", max_length=16)
+    vod_id: str | None = Field(default=None, index=True, max_length=32)
+    span_start_s: float | None = None
+    span_end_s: float | None = None
+    no_audio: bool = False
     created_at: datetime = Field(default_factory=_now)
+
+
+class AssetSource(StrEnum):
+    local = "local"
+    youtube = "youtube"
 
 
 class AssetManifestEntry(SQLModel):
@@ -281,7 +292,76 @@ class AssetRead(SQLModel):
     proxy_job_id: int | None
     transcript_id: int | None = None
     transcript_job_id: int | None = None
+    source: AssetSource = AssetSource.local
+    vod_id: str | None = None
+    span_start_s: float | None = None
+    span_end_s: float | None = None
+    no_audio: bool = False
     created_at: datetime
+
+
+# --- YouTube channel source (spike § Sources: VOD list, audio first, on-demand sections) --------
+
+
+class VodStatus(StrEnum):
+    listed = "listed"
+    queued = "queued"
+    ok = "ok"
+    no_audio = "no_audio"
+    unavailable = "unavailable"
+    bot_walled = "bot_walled"
+    rate_limited = "rate_limited"
+    failed = "failed"
+
+
+class YoutubeVod(SQLModel, table=True):
+    """One VOD or live stream of an allowed channel. Metadata only: media stays on workers."""
+
+    __tablename__ = "youtube_vod"
+
+    id: int | None = Field(default=None, primary_key=True)
+    vod_id: str = Field(index=True, unique=True, max_length=32)
+    channel_id: str = Field(index=True, max_length=64)
+    title: str = Field(default="", max_length=512)
+    published_at: datetime | None = None
+    duration_s: float = 0.0
+    live_status: str = Field(default="", max_length=32)
+    status: str = Field(default=VodStatus.listed.value, index=True, max_length=16)
+    no_audio: bool = False
+    error: str | None = Field(default=None, max_length=1024)
+    fetch_attempts: int = 0
+    audio_asset_id: int | None = None
+    audio_job_id: int | None = None
+    updated_at: datetime = Field(default_factory=_now)
+
+
+class YoutubeVodRead(SQLModel):
+    id: int
+    vod_id: str
+    channel_id: str
+    title: str
+    published_at: datetime | None
+    duration_s: float
+    live_status: str
+    status: VodStatus
+    no_audio: bool
+    error: str | None
+    fetch_attempts: int
+    audio_asset_id: int | None
+    audio_job_id: int | None
+
+
+class SectionRequest(SQLModel):
+    start_s: float = Field(ge=0)
+    end_s: float = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _span(self) -> SectionRequest:
+        if self.end_s <= self.start_s:
+            raise ValueError("end_s must be after start_s")
+        if self.end_s - self.start_s > 600:
+            raise ValueError("a section is at most 600 s")
+        return self
 
 
 # --- Transcripts (spike § Stack: WhisperX word timestamps, faster-whisper fallback) ------------
