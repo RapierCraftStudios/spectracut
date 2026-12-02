@@ -75,6 +75,23 @@ Until then a deploy of that branch fails its health check and rolls back, which 
 - Manual rollback: `git -C ~/spectracut/<env> reset --hard <sha>`, copy back `spectracut.sqlite.pre-deploy` if the
   DB was migrated, then `systemctl --user restart spectracut-api@<env> spectracut-scheduler@<env>`.
 
+## Post-stream fast clips (#478)
+
+The scheduler unit also runs the post-stream tick (`spectracut.live.post_stream.tick`) on every scheduler tick
+(`spectracut scheduler --interval`, default 60 s), so no extra unit or timer is needed. Each tick:
+
+- starts one run per scheduled live stream whose VOD reached `live_status = was_live` (`post_live` means YouTube is
+  still processing and waits), only for a project with a YouTube handle while the YouTube adapter is configured;
+- advances open runs: audio fetch, transcribe, audio_events, mining (chat replay and stream markers), then per top
+  3-5 candidate a section fetch, a `short_gameplay` render and one **draft** in the approval queue. Every job is
+  queued at priority 100, which workers claim before the normal (0) backfill queue;
+- marks a run **missed** when it has fewer than 3 drafts 6 h after the stream ended, and logs
+  `post-stream: MISSED run <id>` once.
+
+By hand: `spectracut live post-stream-tick` runs one tick; `spectracut live post-stream-status` lists the runs with
+state, deadline, drafts and jobs, and exits 1 when any run missed its deadline (usable from a monitor). The pipeline
+only writes drafts: nothing is published until a human approves the exact payload in the approval queue.
+
 ## Verify
 
 After setup, check the two manual acceptance criteria:

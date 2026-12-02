@@ -89,3 +89,49 @@ def test_complete_rejects_non_claimant(session: Session) -> None:
         queue.complete(session, 999, "gpu-a", True, {})
     done = queue.complete(session, job.id, "gpu-a", True, {"output": "b"})
     assert done.status == "done" and queue.job_to_read(done).outputs == {"output": "b"}
+
+
+# --- priority (#478) ------------------------------------------------------------------------
+
+
+def test_enqueue_defaults_to_the_normal_priority(session: Session) -> None:
+    job = queue.enqueue(session, queue.JobKind.fetch, {"output": "a"})
+    assert job.priority == 0
+
+
+def test_post_stream_job_is_claimed_before_an_older_backfill_job_of_the_same_kind(
+    session: Session,
+) -> None:
+    beat(session, "gpu-a", T0)
+    backfill = queue.enqueue(session, queue.JobKind.fetch, {"output": "old"})
+    backfill.created_at = T0 - timedelta(hours=3)
+    session.add(backfill)
+    session.commit()
+    fast = queue.enqueue(session, queue.JobKind.fetch, {"output": "new"}, priority=100)
+    first = queue.next_job_for(session, "gpu-a", T0)
+    assert first is not None and first.id == fast.id
+    queue.complete(session, first.id or 0, "gpu-a", True, {})
+    second = queue.next_job_for(session, "gpu-a", T0)
+    assert second is not None and second.id == backfill.id
+
+
+def test_equal_priorities_stay_first_in_first_out(session: Session) -> None:
+    beat(session, "gpu-a", T0)
+    a = queue.enqueue(session, queue.JobKind.fetch, {"output": "a"}, priority=5)
+    b = queue.enqueue(session, queue.JobKind.fetch, {"output": "b"}, priority=5)
+    assert b.created_at >= a.created_at
+    first = queue.next_job_for(session, "gpu-a", T0)
+    assert first is not None and first.id == a.id
+
+
+def test_raise_priority_only_raises_a_queued_job(session: Session) -> None:
+    job = queue.enqueue(session, queue.JobKind.fetch, {"output": "a"}, priority=10)
+    assert not queue.raise_priority(session, job.id or 0, 5)  # never lowers
+    assert queue.raise_priority(session, job.id or 0, 100)
+    assert (session.get(RenderJob, job.id) or job).priority == 100
+    beat(session, "gpu-a", T0)
+    claimed = queue.next_job_for(session, "gpu-a", T0)
+    assert claimed is not None and claimed.id == job.id
+    assert not queue.raise_priority(session, claimed.id or 0, 200)  # claimed: untouched
+    assert (session.get(RenderJob, job.id) or job).priority == 100
+    assert not queue.raise_priority(session, 99999, 200)

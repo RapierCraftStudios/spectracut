@@ -213,7 +213,7 @@ def audioEventsOutput_name(asset_id: int) -> str:
     return f"sc-audio-events-{asset_id}.json"
 
 
-def enqueue_audio_events(session: Session, asset: Asset) -> int:
+def enqueue_audio_events(session: Session, asset: Asset, priority: int = 0) -> int:
     """Queue an audio_events job (cuda cap) where the footage is. The picker chooses the worker."""
     assert asset.id is not None
     payload = {
@@ -224,7 +224,11 @@ def enqueue_audio_events(session: Session, asset: Asset) -> int:
         "content_type": AUDIO_EVENTS_CONTENT_TYPE,
     }
     job = queue.enqueue(
-        session, JobKind.audio_events, payload, min_vram_mb=AUDIO_EVENTS_MIN_VRAM_MB
+        session,
+        JobKind.audio_events,
+        payload,
+        min_vram_mb=AUDIO_EVENTS_MIN_VRAM_MB,
+        priority=priority,
     )
     assert job.id is not None
     return job.id

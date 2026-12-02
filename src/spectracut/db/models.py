@@ -1089,7 +1089,13 @@ class StreamMarker(SQLModel, table=True):
 
 
 class PostStreamRun(SQLModel, table=True):
-    """The fast post-stream clip pipeline of one stream; job and draft ids are JSON lists."""
+    """The fast post-stream clip pipeline of one stream; job and draft ids are JSON lists.
+
+    ``state`` is one of spectracut.live.post_stream.PostStreamState (fetching_audio, transcribing,
+    audio_events, mining, rendering, done, failed). ``candidates`` is the JSON list of the picked
+    Short candidates with their per-candidate section fetch, short job, render and draft ids.
+    ``missed_at`` is set once when the run has fewer than the minimum drafts at ``deadline_at``.
+    """
 
     id: int | None = Field(default=None, primary_key=True)
     stream_id: int = Field(foreign_key="livestream.id", index=True)
@@ -1097,6 +1103,13 @@ class PostStreamRun(SQLModel, table=True):
     deadline_at: datetime
     job_ids: str = Field(default="[]", sa_type=Text)
     draft_ids: str = Field(default="[]", sa_type=Text)
+    vod_id: str | None = Field(default=None, max_length=32)
+    asset_id: int | None = None
+    video_id: int | None = None
+    candidates: str = Field(default="[]", sa_type=Text, sa_column_kwargs={"server_default": "[]"})
+    error: str | None = Field(default=None, max_length=2000)
+    missed_at: datetime | None = None
+    finished_at: datetime | None = None
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(default_factory=_now)
 
