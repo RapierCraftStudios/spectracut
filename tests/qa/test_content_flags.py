@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from pydantic import JsonValue
 
 from spectracut.db.models import QAReport, TranscriptUpload, TranscriptWord
 from spectracut.providers.mock_text import MockTextProvider
@@ -21,7 +20,7 @@ def words() -> list[TranscriptWord]:
     ]
 
 
-def provider(output: JsonValue) -> MockTextProvider:
+def provider(output: Any) -> MockTextProvider:
     return MockTextProvider(lambda system, prompt, schema: output)
 
 
