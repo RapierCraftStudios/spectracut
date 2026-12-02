@@ -22,7 +22,7 @@ from typing import Any
 
 from sqlmodel import Session
 
-from spectracut.db.models import Project, QAReport, Render, RenderJob, RenderRead
+from spectracut.db.models import QAReport, Render, RenderJob, RenderRead, Video
 from spectracut.edit import Edit, Transition, from_otio
 from spectracut.render import queue
 from spectracut.render.graph import build_render
@@ -126,7 +126,7 @@ def free_gpus(session: Session, now: datetime) -> int:
 
 def start_render(
     session: Session,
-    project: Project,
+    project: Video,
     otio_json: str,
     output_path: str,
     now: datetime,

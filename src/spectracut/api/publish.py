@@ -20,7 +20,6 @@ from spectracut.api.edit import _script_version
 from spectracut.db.models import (
     ApprovalCreate,
     ApprovalRead,
-    Project,
     Publication,
     PublicationCreate,
     PublicationFields,
@@ -29,6 +28,7 @@ from spectracut.db.models import (
     QAFlag,
     QAReport,
     Render,
+    Video,
 )
 from spectracut.db.session import get_session
 from spectracut.distribution import publish_queue as queue
@@ -116,7 +116,7 @@ def create_publication(
     project_id: int, body: PublicationCreate, session: SessionDep
 ) -> PublicationRead:
     """A draft upload of one of the project's renders, waiting for approval."""
-    if session.get(Project, project_id) is None:
+    if session.get(Video, project_id) is None:
         raise HTTPException(status_code=404, detail="project not found")
     render = session.get(Render, body.render_id)
     if render is None or render.project_id != project_id:

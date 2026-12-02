@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
-from spectracut.db.models import Asset, Project, ScriptVersion, Transcript, TranscriptWord
+from spectracut.db.models import Asset, ScriptVersion, Transcript, TranscriptWord, Video
 from spectracut.db.session import get_session
 from spectracut.edit import (
     CutLine,
@@ -98,7 +98,7 @@ def _transcripts(
 @router.post("", response_model=EditResponse)
 def build_rough_cut(project_id: int, body: EditRequest, session: SessionDep) -> EditResponse:
     """Align the transcripts to the script, pick the best take per line, cut, return OTIO."""
-    project = session.get(Project, project_id)
+    project = session.get(Video, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="project not found")
     version = _script_version(session, project_id)

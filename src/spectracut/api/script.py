@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
-from spectracut.db.models import Project, ScriptPut, ScriptVersion, ScriptVersionRead
+from spectracut.db.models import ScriptPut, ScriptVersion, ScriptVersionRead, Video
 from spectracut.db.session import get_engine, get_session
 from spectracut.providers.base import ProviderError, TextProvider
 from spectracut.providers.registry import Service, get_provider
@@ -31,8 +31,8 @@ class ScriptDoc(BaseModel):
     errors: list[ScriptError]
 
 
-def _project(session: Session, project_id: int) -> Project:
-    project = session.get(Project, project_id)
+def _project(session: Session, project_id: int) -> Video:
+    project = session.get(Video, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="project not found")
     return project

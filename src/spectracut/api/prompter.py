@@ -8,15 +8,15 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, col, select
 
-from spectracut.db.models import Project, ScriptVersion, TakeMark, TakeMarkCreate, TakeMarkRead
+from spectracut.db.models import ScriptVersion, TakeMark, TakeMarkCreate, TakeMarkRead, Video
 from spectracut.db.session import get_session
 
 router = APIRouter(prefix="/api/prompter/{project_id}", tags=["prompter"])
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
-def _project(session: Session, project_id: int) -> Project:
-    project = session.get(Project, project_id)
+def _project(session: Session, project_id: int) -> Video:
+    project = session.get(Video, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="project not found")
     return project

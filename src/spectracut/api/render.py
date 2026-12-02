@@ -20,7 +20,7 @@ from sqlmodel import Session, col, select
 from spectracut.api.assets import _sync_chunks
 from spectracut.api.script import TextProviderDep
 from spectracut.api.workers import WorkerAuth
-from spectracut.db.models import Project, QAReport, Render, RenderCreate, RenderRead
+from spectracut.db.models import QAReport, Render, RenderCreate, RenderRead, Video
 from spectracut.db.session import get_session
 from spectracut.ingest import proxy
 from spectracut.qa.review_flags import review_report
@@ -31,8 +31,8 @@ router = APIRouter(prefix="/api/projects/{project_id}/renders", tags=["render"])
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
-def _project(session: Session, project_id: int) -> Project:
-    project = session.get(Project, project_id)
+def _project(session: Session, project_id: int) -> Video:
+    project = session.get(Video, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="project not found")
     return project
