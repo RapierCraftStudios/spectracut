@@ -1099,3 +1099,31 @@ class PostStreamRun(SQLModel, table=True):
     draft_ids: str = Field(default="[]", sa_type=Text)
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(default_factory=_now)
+
+
+class ModerationDraftStatus(StrEnum):
+    draft = "draft"
+    approved = "approved"
+    rejected = "rejected"
+
+
+class ModerationDraft(SQLModel, table=True):
+    """A suggested live-chat moderation reply (#477): stored as a draft, never sent by itself.
+
+    ``payload_hash`` is the sha256 of the exact reply payload; an approval records the hash the
+    human saw, so editing the reply invalidates it.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    stream_id: int = Field(foreign_key="livestream.id", index=True)
+    at_s: float
+    author: str = Field(max_length=128)
+    message: str = Field(max_length=2000)
+    reason: str = Field(max_length=32)
+    reply: str = Field(max_length=2000)
+    status: str = Field(default=ModerationDraftStatus.draft.value, index=True, max_length=16)
+    payload_hash: str = Field(max_length=64)
+    approved_by: str | None = Field(default=None, max_length=64)
+    approved_at: datetime | None = None
+    created_at: datetime = Field(default_factory=_now)
+    updated_at: datetime = Field(default_factory=_now)

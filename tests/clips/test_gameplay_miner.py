@@ -543,3 +543,51 @@ def test_cli_unknown_asset_or_missing_transcript_fails(
 ) -> None:
     res = cli.invoke(app, ["clips", "mine", "999", "--out", str(tmp_path / "c.json")])
     assert res.exit_code == 1 and "no asset 999" in res.output
+
+
+# --- #477: stream markers raise the viral score; no markers changes nothing -------------------
+
+
+def _marker(t_s: float, kind: str = "chat_spike", z: float = 7.0) -> SimpleNamespace:
+    return SimpleNamespace(t_s=t_s, kind=kind, z=z)
+
+
+@pytest.mark.parametrize("chat", [False, True])
+def test_a_span_holding_a_marker_scores_higher_than_the_same_span_without(chat: bool) -> None:
+    spans = [EventSpan("laughter", 100.0, 104.0, 0.8, laughers=3)]
+    signal = mission_chat() if chat else None
+    inside, outside = [_marker(103.0)], [_marker(5000.0)]
+    hi = gm.signal_terms(95.0, 125.0, spans, signal, inside)
+    lo = gm.signal_terms(95.0, 125.0, spans, signal, outside)
+    assert hi["marker"] is not None and hi["marker"] > 0 and lo["marker"] == 0.0
+    terms = {"standalone": 0.9, "shareability": 0.6, "prior": 0.5}
+    assert gm.viral_score({**hi, **terms}) > gm.viral_score({**lo, **terms})
+    clip = gm.signal_terms(95.0, 125.0, spans, signal, [_marker(110.0, "clip_it", 0.0)])
+    assert (clip["marker"] or 0) > 0
+
+
+def test_markers_seed_candidates_without_a_chat_replay() -> None:
+    at = 3000.0  # no laughter, scream or chat near here
+    result = run(scripted(), chat=False, markers=[_marker(at, "clip_it", 0.0)])
+    near = [c for c in result.candidates if c.start - 10 <= at <= c.end]
+    assert near and not result.chat_present
+    c = near[0]
+    assert c.signals["marker"] and c.signals["chat"] is None
+    assert any(e.kind == "stream_marker:clip_it" for e in c.evidence)
+    assert any(r.startswith("stream marker clip_it") for r in c.reasons)
+    # the same span scored without its marker term is lower
+    without = {k: v for k, v in c.signals.items() if k != "marker"}
+    assert c.viral_score > gm.viral_score(without)
+
+
+def test_mining_with_no_markers_and_no_chat_is_unchanged() -> None:
+    before = gm.result_json(run(scripted(), chat=False))
+    after = gm.result_json(run(scripted(), chat=False, markers=()))
+    assert before == after
+    doc = json.loads(after)
+    assert all("marker" not in c["signals"] for c in doc["candidates"])
+    assert all(
+        not e["kind"].startswith("stream_marker") for c in doc["candidates"] for e in c["evidence"]
+    )
+    assert sum(gm.WEIGHTS.values()) == pytest.approx(1.0)
+    assert "marker" not in gm.WEIGHTS

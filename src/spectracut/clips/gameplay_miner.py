@@ -32,7 +32,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from importlib import resources
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -69,6 +69,10 @@ WEIGHTS: dict[str, float] = {
     "shareability": 0.15,
     "prior": 0.1,
 }
+# A stream marker (#477) adds its own term on top of WEIGHTS, only when markers are supplied, so
+# mining without markers is unchanged and a span holding a marker outscores the same span without.
+MARKER_WEIGHT = 0.15
+CLIP_IT_STRENGTH = 0.6  # an explicit "clip it" marker carries no z-score: a fixed strength
 CONTACT_DENSITY = 0.2  # a 10 s bucket this full of gunfire or explosions is sustained contact
 CLIMAX_S = 300.0
 DIGEST_CHARS = 80
@@ -105,6 +109,19 @@ class SegmentJudgement(BaseModel):
 
 class StoryJudgement(BaseModel):
     segments: list[SegmentJudgement] = Field(min_length=6, max_length=6)
+
+
+class MarkerLike(Protocol):
+    """A moment on the stream timeline (``db.models.StreamMarker`` or any object like it)."""
+
+    @property
+    def t_s(self) -> float: ...
+
+    @property
+    def kind(self) -> str: ...
+
+    @property
+    def z(self) -> float: ...
 
 
 # --- output ---------------------------------------------------------------------------------
@@ -275,8 +292,9 @@ def seeds(
     utts: Sequence[Utterance],
     duration_s: float,
     max_seeds: int = MAX_SEEDS,
+    markers: Sequence[MarkerLike] = (),
 ) -> list[Seed]:
-    """HighlightCandidate moments, merged within SEED_MERGE_S, strongest max_seeds, in time order."""
+    """Candidate moments, merged within SEED_MERGE_S, strongest max_seeds, in time order."""
     raw: list[Seed] = []
     laughs = [s for s in spans if s.kind == "laughter"]
     for s in spans:
@@ -301,6 +319,8 @@ def seeds(
         for times in buckets.values():
             if len(times) >= 3:
                 raw.append(Seed(min(times), min(1.0, len(times) / 10), ["chat_tokens"]))
+    for marker in markers:  # works without a chat replay: markers were written live
+        raw.append(Seed(marker.t_s, _marker_strength(marker), ["stream_marker"]))
     step = 0.0
     while step < duration_s:
         block = [u for u in utts if step <= u.start < step + TRANSCRIPT_STEP_S]
@@ -375,10 +395,26 @@ def _spike_term(z: float) -> float:
     return min(1.0, max(0.0, z) / 7.0)
 
 
+def _marker_strength(marker: MarkerLike) -> float:
+    if marker.kind == "clip_it":
+        return max(CLIP_IT_STRENGTH, _spike_term(marker.z))
+    return max(0.1, _spike_term(marker.z))
+
+
+def _markers_in(start: float, end: float, markers: Sequence[MarkerLike]) -> list[MarkerLike]:
+    """Markers dated in the span; like chat spikes, one may date up to one bin early."""
+    return [m for m in markers if start - CHAT_SLACK_S <= m.t_s <= end]
+
+
 def signal_terms(
-    start: float, end: float, spans: Sequence[EventSpan], chat: ChatSignal | None
+    start: float,
+    end: float,
+    spans: Sequence[EventSpan],
+    chat: ChatSignal | None,
+    markers: Sequence[MarkerLike] = (),
 ) -> dict[str, float | None]:
-    """laughter, chat (None without chat) and audio_reaction in 0..1 for one clip span."""
+    """laughter, chat (None without chat) and audio_reaction in 0..1 for one clip span, plus a
+    ``marker`` term when stream markers are supplied (absent otherwise)."""
     inside = [s for s in spans if _overlaps(start, end, s.start, s.end)]
     laughs = [s for s in inside if s.kind == "laughter"]
     laughter = max((_laugh_strength(s) for s in laughs), default=0.0)
@@ -399,20 +435,25 @@ def signal_terms(
         ]
         tokens = sum(1 for t in chat.tokens if start <= t.moment_s <= end)
         chat_term = round(0.7 * max(spikes, default=0.0) + 0.3 * min(1.0, tokens / 10), 4)
-    return {
+    terms: dict[str, float | None] = {
         "laughter": round(laughter, 4),
         "chat": chat_term,
         "audio_reaction": round(reaction, 4),
     }
+    if markers:
+        inside_markers = _markers_in(start, end, markers)
+        terms["marker"] = round(max(map(_marker_strength, inside_markers), default=0.0), 4)
+    return terms
 
 
 def viral_score(terms: Mapping[str, float | None]) -> float:
     """Weighted mean of the available terms; a missing (None) term's weight is spread out."""
-    have = {k: v for k, v in terms.items() if k in WEIGHTS and v is not None}
-    total = sum(WEIGHTS[k] for k in have)
+    weights = {**WEIGHTS, "marker": MARKER_WEIGHT}  # "marker" only counts when present
+    have = {k: v for k, v in terms.items() if k in weights and v is not None}
+    total = sum(weights[k] for k in have)
     if total <= 0:
         return 0.0
-    return round(min(1.0, max(0.0, sum(WEIGHTS[k] * v for k, v in have.items()) / total)), 4)
+    return round(min(1.0, max(0.0, sum(weights[k] * v for k, v in have.items()) / total)), 4)
 
 
 def prior_of(prior: Mapping[str, float] | None, category: str) -> float:
@@ -422,7 +463,11 @@ def prior_of(prior: Mapping[str, float] | None, category: str) -> float:
 
 
 def _signal_reasons(
-    start: float, end: float, spans: Sequence[EventSpan], chat: ChatSignal | None
+    start: float,
+    end: float,
+    spans: Sequence[EventSpan],
+    chat: ChatSignal | None,
+    markers: Sequence[MarkerLike] = (),
 ) -> list[str]:
     out: list[str] = []
     for s in spans:
@@ -436,11 +481,18 @@ def _signal_reasons(
                     f"chat {k.rate_ratio:.1f}x its baseline ({base:g}/bin) "
                     f"after {clock(k.moment_s)}"
                 )
+    for m in _markers_in(start, end, markers):
+        out.append(f"stream marker {m.kind} at {clock(m.t_s)}")
     return out[:4]
 
 
 def evidence_of(
-    hook_s: float, start: float, end: float, spans: Sequence[EventSpan], chat: ChatSignal | None
+    hook_s: float,
+    start: float,
+    end: float,
+    spans: Sequence[EventSpan],
+    chat: ChatSignal | None,
+    markers: Sequence[MarkerLike] = (),
 ) -> list[Evidence]:
     ev = [Evidence("hook", round(hook_s, 3))]
     ev += [
@@ -457,6 +509,10 @@ def evidence_of(
             for t in chat.tokens
             if start <= t.moment_s <= end
         ][:10]
+    ev += [
+        Evidence(f"stream_marker:{m.kind}", round(m.t_s, 3))
+        for m in _markers_in(start, end, markers)
+    ]
     return ev
 
 
@@ -595,8 +651,13 @@ def mine(
     music_spans: Sequence[QAMusicSpan] = (),
     prior: Mapping[str, float] | None = None,
     max_seeds: int = MAX_SEEDS,
+    markers: Sequence[MarkerLike] = (),
 ) -> MiningResult:
-    """Shorts candidates (sorted by viral score) and the story map of one mission."""
+    """Shorts candidates (sorted by viral score) and the story map of one mission.
+
+    ``markers`` are stream-timeline markers (#477, e.g. live chat spikes and "clip it"); without
+    them the result is exactly what it was before markers existed.
+    """
     utts = utterances(words)
     duration = duration_s or max([w.end for w in words] + [s.end for s in spans] + [0.0])
     starts, ends = start_points(utts, spans), end_points(utts, spans)
@@ -605,7 +666,7 @@ def mine(
     schema = MomentJudgement.model_json_schema()
     cands: list[HighlightCandidate] = []
     dropped: list[dict[str, Any]] = []
-    for seed in seeds(spans, chat, utts, duration, max_seeds):
+    for seed in seeds(spans, chat, utts, duration, max_seeds, markers):
         completion = provider.complete(system, moment_prompt(utts, seed), schema=schema)
         try:
             j = MomentJudgement.model_validate(completion.output)
@@ -619,7 +680,7 @@ def mine(
             dropped.append({"at": seed.at, "reason": "no hook start or completed end in 20-60 s"})
             continue
         start, end = bounds
-        terms = signal_terms(start, end, spans, chat)
+        terms = signal_terms(start, end, spans, chat, markers)
         standalone = round(0.5 * j.standalone_3s + (0.5 if j.setup_payoff else 0.0), 4)
         prior_term = prior_of(prior, j.category)
         all_terms: dict[str, float | None] = {
@@ -644,8 +705,8 @@ def mine(
                 setup_payoff=j.setup_payoff,
                 shareability=j.shareability,
                 signals=all_terms,
-                reasons=list(j.reasons) + _signal_reasons(start, end, spans, chat),
-                evidence=evidence_of(hook, start, end, spans, chat),
+                reasons=list(j.reasons) + _signal_reasons(start, end, spans, chat, markers),
+                evidence=evidence_of(hook, start, end, spans, chat, markers),
                 music_flag=bool(found),
                 music_sources=found,
             )
