@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-
 from spectracut.db.models import QAReport, TranscriptUpload, TranscriptWord
 from spectracut.providers.mock_text import MockTextProvider
 from spectracut.qa.content_flags import chunks, flag_transcript
