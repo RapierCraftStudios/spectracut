@@ -41,7 +41,7 @@ def transcribed(api: TestClient, n: int) -> dict[str, Any]:
         f"/api/assets/{asset['id']}/transcript", json={"engine": "whisperx", "words": WORDS}
     )
     assert r.status_code == 200, r.text
-    return asset
+    return dict(asset)
 
 
 def jobs(api: TestClient, mode: str) -> list[dict[str, Any]]:

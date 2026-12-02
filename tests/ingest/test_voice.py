@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import base64
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from sqlmodel import Session, select
@@ -114,11 +116,11 @@ def test_label_words_sets_speaker_and_quote_grade() -> None:
 
 
 @pytest.fixture
-def session(tmp_db: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Session:
+def session(tmp_db: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
     monkeypatch.setenv("SPECTRACUT_VOICE_DIR", str(tmp_path / "voice"))
     migrate()
     with Session(get_engine()) as s:
-        yield s  # type: ignore[misc]
+        yield s
 
 
 def add_asset(session: Session, n: int, words: int = 4) -> Asset:
@@ -155,7 +157,7 @@ def upload(*clusters: tuple[list[float], float]) -> VoiceClusterUpload:
     )
 
 
-def embed_jobs(session: Session, mode: str) -> list[dict]:
+def embed_jobs(session: Session, mode: str) -> list[dict[str, Any]]:
     jobs = session.exec(select(RenderJob).where(RenderJob.kind == JobKind.embed.value)).all()
     return [p for p in (json.loads(j.payload) for j in jobs) if p["mode"] == mode]
 

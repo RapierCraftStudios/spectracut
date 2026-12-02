@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 
 import pytest
 from sqlmodel import Session
@@ -66,10 +67,10 @@ def test_suggested_cutoff_is_best_recall_at_target_precision() -> None:
 
 
 @pytest.fixture
-def session(tmp_db: str) -> Session:
+def session(tmp_db: str) -> Iterator[Session]:
     migrate()
     with Session(get_engine()) as s:
-        yield s  # type: ignore[misc]
+        yield s
 
 
 def frozen(session: Session) -> VoiceProfile:
