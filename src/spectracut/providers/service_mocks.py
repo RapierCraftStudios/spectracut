@@ -20,6 +20,10 @@ class MockYouTube:
     uploads: list[dict[str, Any]] = field(default_factory=list)
     thumbnails: list[dict[str, Any]] = field(default_factory=list)
     captions: list[dict[str, Any]] = field(default_factory=list)
+    playlists: list[dict[str, Any]] = field(default_factory=list)
+    playlist_items: list[dict[str, Any]] = field(default_factory=list)
+    localizations: list[dict[str, Any]] = field(default_factory=list)
+    comments: list[dict[str, Any]] = field(default_factory=list)
 
     def upload(self, path: str, title: str, **meta: Any) -> str:
         video_id = f"mock-{len(self.uploads) + 1}"
@@ -31,6 +35,21 @@ class MockYouTube:
 
     def insert_caption(self, video_id: str, srt: str, language: str) -> None:
         self.captions.append({"id": video_id, "srt": srt, "language": language})
+
+    def create_playlist(self, title: str) -> str:
+        playlist_id = f"mock-pl-{len(self.playlists) + 1}"
+        self.playlists.append({"id": playlist_id, "title": title})
+        return playlist_id
+
+    def add_to_playlist(self, playlist_id: str, video_id: str, position: int) -> None:
+        self.playlist_items.append({"playlist": playlist_id, "id": video_id, "position": position})
+
+    def localize(self, video_id: str, localizations: Any) -> None:
+        self.localizations.append({"id": video_id, "localizations": dict(localizations)})
+
+    def post_comment(self, video_id: str, text: str) -> str:
+        self.comments.append({"id": video_id, "text": text})
+        return f"mock-c-{len(self.comments)}"
 
     def analytics(self, video_id: str) -> dict[str, Any]:
         return {"video_id": video_id, "views": 0, "watch_time_s": 0, "ctr": 0.0, "retention": []}
