@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, col, select
 
 from spectracut.api.projects import ScopedVideo
-from spectracut.db.models import ScriptPut, ScriptVersion, ScriptVersionRead, Video
+from spectracut.db.models import Project, ScriptPut, ScriptVersion, ScriptVersionRead, Video
 from spectracut.db.session import get_engine, get_session
 from spectracut.providers.base import ProviderError, TextProvider
 from spectracut.providers.registry import Service, get_provider
@@ -197,9 +197,12 @@ def generate_script(
             status_code=409, detail={"message": f"script v{latest.version} is locked"}
         )
     fmt = project.format
+    workspace = session.get(Project, project.project_id)
 
     def events() -> Iterator[str]:
-        steps = write_steps(provider, topic=body.topic, notes=body.notes, fmt=fmt)
+        steps = write_steps(
+            provider, topic=body.topic, notes=body.notes, fmt=fmt, project=workspace
+        )
         try:
             while True:
                 try:
