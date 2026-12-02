@@ -9,7 +9,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlmodel import Session
 
+from spectracut.db.models import Asset, Transcript
+from spectracut.db.session import get_engine
 from spectracut.edit import Clip, Edit, FrameRate, Track
 from spectracut.edit.build import edit_to_otio_json
 
@@ -166,6 +169,35 @@ def test_failing_qa_report_marks_the_render_failed_qa(client: TestClient) -> Non
     assert got["qa_status"] == "failed" and got["status"] == "queued"  # lifecycle untouched
     assert got["qa"]["black"] == FAILING["black"]
     assert client.get(f"/api/projects/{pid}/renders/{rid}/qa").json()["passed"] is False
+
+
+def test_qa_upload_adds_music_and_content_flags_from_the_edit_transcripts(
+    client: TestClient,
+) -> None:
+    words = [
+        {"word": "[Music]", "start": 3.0, "end": 9.0, "confidence": 1.0},
+        {"word": "hi", "start": 10.0, "end": 10.5, "confidence": 1.0},
+    ]
+    with Session(get_engine()) as session:
+        asset = Asset(path="D:/f/a.mp4", checksum="a" * 64, kind="video")
+        session.add(asset)
+        session.commit()
+        session.refresh(asset)
+        row = Transcript(asset_id=asset.id or 0, words=json.dumps(words), word_count=2)
+        session.add(row)
+        session.commit()
+        asset.transcript_id = row.id
+        session.add(asset)
+        session.commit()
+    pid, rid = new_render(client)
+    resp = client.put(f"/api/projects/{pid}/renders/{rid}/qa", json=PASSING)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["qa_status"] == "passed"  # flags never change the verdict
+    report = client.get(f"/api/projects/{pid}/renders/{rid}/qa").json()
+    assert report["passed"] is True and report["issues"] == []
+    assert [(m["start"], m["end"], m["source"]) for m in report["music"]] == [(3.0, 9.0, "caption")]
+    assert [f["kind"] for f in report["flags"]] == ["music"]  # clip c1 overlaps the music
+    assert "clip c1" in report["flags"][0]["reason"]
 
 
 def test_qa_report_before_upload_is_404(client: TestClient) -> None:

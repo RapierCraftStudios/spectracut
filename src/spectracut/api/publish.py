@@ -67,13 +67,16 @@ def _publication(session: Session, publication_id: int) -> Publication:
 
 
 def qa_flags(render: Render | None) -> list[QAFlag]:
-    """Review flags of the render's QA report: detected music and content flags, by start time."""
+    """Review flags of the render's QA report, by start time: its flags, plus each detected music
+    span that no per-clip music flag already covers (so one stretch of music is listed once)."""
     if render is None or not render.qa_report:
         return []
     report = QAReport.model_validate_json(render.qa_report)
+    clip_music = [f for f in report.flags if f.kind == "music"]
     music = [
         QAFlag(kind="music", start=m.start, end=m.end, reason=f"music ({m.source}), {m.action}")
         for m in report.music
+        if not any(f.start < m.end and f.end > m.start for f in clip_music)
     ]
     return sorted([*music, *report.flags], key=lambda f: (f.start, f.end))
 

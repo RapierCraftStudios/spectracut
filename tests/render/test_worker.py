@@ -127,6 +127,24 @@ def test_popen_kwargs_windows_low_priority() -> None:
     assert popen_kwargs(ResourcePolicy(nice=False), platform="win32") == {}
 
 
+def test_qa_job_runs_under_the_agents_low_priority_policy() -> None:
+    calls: list[tuple[list[str], ResourcePolicy]] = []
+
+    def runner(argv: list[str], policy: ResourcePolicy) -> int:
+        calls.append((argv, policy))
+        return 0
+
+    policy = ResourcePolicy(nice=True, mem_cap_mb=3072)
+    agent = Agent("http://127.0.0.1:1", "gpu-a", runner=runner, policy=policy, probe=cpu_probe)
+    payload = {"render_id": 1, "input": "D:/out/final.mp4", "output": "rw-render-qa-1.json"}
+    ok, outputs = agent.execute({"id": 7, "kind": "qa", "payload": payload})
+    assert ok is True and outputs["output"] == "rw-render-qa-1.json"
+    [(argv, used)] = calls
+    assert argv[:2] == [sys.executable, str(QA_JOB)]
+    assert used is policy and used.nice is True and used.mem_cap_mb == 3072
+    assert Agent("http://127.0.0.1:1", "w").policy.nice is True  # low priority by default
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX limits")
 def test_posix_job_runs_niced_with_ram_cap() -> None:
     policy = ResourcePolicy(nice=True, mem_cap_mb=2048)

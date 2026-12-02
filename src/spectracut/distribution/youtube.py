@@ -16,7 +16,7 @@ from typing import Any, Protocol
 
 from sqlmodel import Session, col, select
 
-from spectracut.captions import cues, edit_words, style_for, to_srt
+from spectracut.captions import CaptionWord, cues, edit_words, style_for, to_srt
 from spectracut.db.models import (
     AffiliateLink,
     Asset,
@@ -67,20 +67,29 @@ def compose_description(
     return "\n\n".join(parts)
 
 
-def captions_srt(session: Session, edit: Any) -> tuple[str, int]:
-    """SRT of the edit's speech from its assets' transcripts, and the cue count ('' and 0
-    when no clip has a transcript)."""
+def edit_transcript_words(session: Session, edit: Any) -> list[CaptionWord]:
+    """The edit's speech on its record time, from its assets' transcripts ([] when no clip has
+    a transcript). Raises ValueError for edits captions cannot follow (ramps, nested edits)."""
     refs = {clip.media_ref for track in edit.tracks for clip in track.clips() if clip.media_ref}
     if not refs:
-        return "", 0
+        return []
     words: dict[str, list[TranscriptWord]] = {}
     for asset in session.exec(select(Asset).where(col(Asset.path).in_(sorted(refs)))).all():
         row = session.get(Transcript, asset.transcript_id) if asset.transcript_id else None
         if row is not None:
             words[asset.path] = transcript_to_read(row).words
     if not words:
+        return []
+    return edit_words(edit, words)
+
+
+def captions_srt(session: Session, edit: Any) -> tuple[str, int]:
+    """SRT of the edit's speech from its assets' transcripts, and the cue count ('' and 0
+    when no clip has a transcript)."""
+    found = edit_transcript_words(session, edit)
+    if not found:
         return "", 0
-    items = cues(edit_words(edit, words), style_for("16:9"))
+    items = cues(found, style_for("16:9"))
     return (to_srt(items), len(items)) if items else ("", 0)
 
 

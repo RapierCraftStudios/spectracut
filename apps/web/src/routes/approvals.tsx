@@ -83,6 +83,7 @@ const FLAG_LABEL: Record<string, string> = {
   personal_info: "Personal info",
   sensitive: "Sensitive",
   off_topic: "Off-topic",
+  review: "Not checked",
 };
 
 function flagLabel(kind: string): string {
