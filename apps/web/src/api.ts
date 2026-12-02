@@ -24,12 +24,47 @@ async function json<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
-interface Workspace {
+/** A brand workspace (the server's "project"); videos, publications and settings hang under it. */
+export interface Workspace {
   id: number;
   slug: string;
+  name: string;
+  voice_guide: string;
+  house_style: string;
+  audience: string;
+  goals: string;
+  platform_accounts: string;
+  sources: string;
+  created_at: string;
 }
 
+export type WorkspaceSettings = Partial<Omit<Workspace, "id" | "slug" | "created_at">>;
+
+export const WORKSPACE_KEY = "spectracut.workspace";
+
 let workspaceId: number | null = null;
+
+function storedWorkspaceId(): number | null {
+  try {
+    const n = Number(window.localStorage.getItem(WORKSPACE_KEY));
+    return Number.isInteger(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeWorkspaceId(id: number): void {
+  try {
+    window.localStorage.setItem(WORKSPACE_KEY, String(id));
+  } catch {
+    // storage disabled: the selection just lasts for this page load
+  }
+}
+
+/** The workspace id last selected (synchronous, may be stale until `resolveWorkspaceId` validates it). */
+export function selectedWorkspaceHint(): number | null {
+  return workspaceId ?? storedWorkspaceId();
+}
 
 /** The workspace id resolved by `resolveWorkspaceId`; throws before the first resolution. */
 export function currentWorkspaceId(): number {
@@ -37,13 +72,19 @@ export function currentWorkspaceId(): number {
   return workspaceId;
 }
 
-/** Pick the workspace project every call is scoped to: the default one, else the first. */
+export async function listWorkspaces(): Promise<Workspace[]> {
+  return json<Workspace[]>(await fetch("/api/projects"));
+}
+
+/** Pick the workspace every call is scoped to: the stored selection if it still exists, else the default, else the first. */
 export async function resolveWorkspaceId(): Promise<number> {
   if (workspaceId === null) {
-    const rows = await json<Workspace[]>(await fetch("/api/projects"));
-    const row = rows.find((w) => w.slug === "default") ?? rows[0];
+    const rows = await listWorkspaces();
+    const stored = storedWorkspaceId();
+    const row = rows.find((w) => w.id === stored) ?? rows.find((w) => w.slug === "default") ?? rows[0];
     if (!row) throw new Error("no project on the server");
     workspaceId = row.id;
+    storeWorkspaceId(row.id);
   }
   return workspaceId;
 }
@@ -51,6 +92,36 @@ export async function resolveWorkspaceId(): Promise<number> {
 /** Forget the cached workspace (tests, project switch). */
 export function resetWorkspace(): void {
   workspaceId = null;
+}
+
+/** Make `id` the selected workspace; every later call is scoped to it. */
+export function selectWorkspace(id: number): void {
+  storeWorkspaceId(id);
+  workspaceId = id;
+}
+
+export async function createWorkspace(name: string): Promise<Workspace> {
+  return json<Workspace>(
+    await fetch("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }),
+  );
+}
+
+export async function getWorkspace(): Promise<Workspace> {
+  return json<Workspace>(await fetch(`/api/projects/${await resolveWorkspaceId()}`));
+}
+
+export async function updateWorkspace(body: WorkspaceSettings): Promise<Workspace> {
+  return json<Workspace>(
+    await fetch(`/api/projects/${await resolveWorkspaceId()}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
 }
 
 async function projectBase(): Promise<string> {

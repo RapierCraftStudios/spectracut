@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Project } from "../api";
+import { type Project, resetWorkspace } from "../api";
 import { ProjectsRoute } from "./projects";
 
 function project(id: number, title: string): Project {
@@ -19,7 +19,8 @@ function project(id: number, title: string): Project {
 
 function stubApi(initial: Project[]) {
   const rows = [...initial];
-  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/projects") return new Response(JSON.stringify([{ id: 1, slug: "default", name: "Default" }]), { status: 200 });
     if (init?.method === "POST") {
       const body = JSON.parse(String(init.body)) as { title: string };
       const created = project(rows.length + 1, body.title);
@@ -31,6 +32,11 @@ function stubApi(initial: Project[]) {
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
+
+beforeEach(() => {
+  resetWorkspace();
+  window.localStorage.clear();
+});
 
 afterEach(() => {
   cleanup();
