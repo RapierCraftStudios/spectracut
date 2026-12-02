@@ -179,3 +179,19 @@ def test_unknown_workspace_is_404_everywhere(client: TestClient) -> None:
         "/api/projects/999/videos/1/renders",
     ):
         assert client.get(url).status_code == 404, url
+
+
+def test_workspace_crud_and_nested_video_routes(client: TestClient) -> None:
+    """R1/R2: /api/projects is workspace CRUD; videos and script nest under the workspace."""
+    created = client.post("/api/projects", json={"name": "Crud"})
+    assert created.status_code == 201
+    wid = created.json()["id"]
+    assert client.get(f"/api/projects/{wid}").json()["slug"] == "crud"
+    assert client.patch(f"/api/projects/{wid}", json={"audience": "x"}).json()["audience"] == "x"
+    video = client.post(f"/api/projects/{wid}/videos", json={"title": "Nested"}).json()
+    assert video["project_id"] == wid
+    put = client.put(f"/api/projects/{wid}/videos/{video['id']}/script", json={"source": SCRIPT})
+    assert put.status_code == 201
+    assert client.get(f"/api/projects/{wid}/videos/{video['id']}/script").status_code == 200
+    # the old un-nested script URL is gone
+    assert client.get(f"/api/projects/{video['id']}/script").status_code == 404
