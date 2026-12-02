@@ -398,7 +398,7 @@ def test_a_run_without_three_drafts_at_its_deadline_is_marked_missed_once(
     assert late.missed == [run.id]
     assert run_of(session).missed_at is not None
     assert tick(session, ENDED + timedelta(hours=7)).missed == []
-    assert [s.missed for s in ps.status(session)] == [True]
+    assert [s.missed for s in ps.run_statuses(session)] == [True]
 
 
 def test_deadline_counts_from_the_stream_end_not_from_detection(
@@ -443,7 +443,7 @@ def test_pick_takes_funny_first_then_viral_and_skips_music() -> None:
         _cand("f", False, 0.7),
         _cand("g", False, 0.1),
     ]
-    assert [c.id for c in ps.pick(cands)] == ["c", "b", "a", "f", "e"]
+    assert [c.id for c in ps.pick_candidates(cands)] == ["c", "b", "a", "f", "e"]
 
 
 # --- R14: platform facts are cited ----------------------------------------------------------

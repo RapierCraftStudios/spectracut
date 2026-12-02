@@ -325,7 +325,7 @@ def _step_audio_events(ctx: _Ctx, run: PostStreamRun) -> bool:
     return False
 
 
-def pick(
+def pick_candidates(
     candidates: Sequence[gm.HighlightCandidate], limit: int = MAX_SHORTS
 ) -> list[gm.HighlightCandidate]:
     """The top funny-or-viral candidates: funny ones first, each group by viral score.
@@ -359,7 +359,7 @@ def _step_mine(ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeVo
         chat=ctx.chat_for(vod, duration),
         markers=stream_markers(ctx.session, stream),
     )
-    chosen = pick(result.candidates)
+    chosen = pick_candidates(result.candidates)
     if not chosen:
         _fail(run, "mining found no Short candidates")
         return False
@@ -554,7 +554,7 @@ def _step_render(ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: Youtube
     return False
 
 
-def advance(ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeVod) -> None:
+def advance_run(ctx: _Ctx, run: PostStreamRun, stream: LiveStream, vod: YoutubeVod) -> None:
     """Move the run on as far as the finished work allows (each step at most once per call)."""
     for _ in range(len(PostStreamState)):
         state = run.state
@@ -631,7 +631,7 @@ def tick(
             if vod is None:
                 _fail(run, f"VOD {run.vod_id} is no longer listed")
             else:
-                advance(ctx, run, stream, vod)
+                advance_run(ctx, run, stream, vod)
         if check_deadline(session, run, now):
             report.missed.append(int(run.id or 0))
         if (run.state, run.job_ids, run.draft_ids, run.candidates, run.missed_at) != before:
@@ -654,7 +654,7 @@ class RunStatus:
     error: str | None
 
 
-def status(session: Session) -> list[RunStatus]:
+def run_statuses(session: Session) -> list[RunStatus]:
     """Every run with its state, deadline, draft count and whether it missed the deadline."""
     out: list[RunStatus] = []
     for run in session.exec(select(PostStreamRun).order_by(col(PostStreamRun.id))).all():

@@ -80,11 +80,11 @@ def tick_cmd() -> None:
 
 
 @live_app.command("post-stream-status")
-def status_cmd() -> None:
+def post_stream_status_cmd() -> None:
     """List post-stream runs; exit 1 when any run missed its deadline."""
     migrate()
     with Session(get_engine()) as session:
-        rows = post_stream.status(session)
+        rows = post_stream.run_statuses(session)
     if not rows:
         typer.echo("No post-stream runs.")
         return
