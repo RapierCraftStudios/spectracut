@@ -36,7 +36,7 @@ def cutter(src: str, start: float, end: float) -> bytes:
 def test_clusters_mode_writes_speakers_with_samples() -> None:
     job = load_job()
     spec = {"spans": [[0.0, 6.0], [12.0, 16.0]]}
-    out = job.run("clusters", "a.mp4", spec, "cpu", two_voices, cutter)
+    out = job.run_embed("clusters", "a.mp4", spec, "cpu", two_voices, cutter)
     assert out["embedder"] == "ecapa@cpu"
     assert [c["centroid"] for c in out["clusters"]] == [HOST, MATE]
     sample = out["clusters"][0]["samples"][0]
@@ -46,7 +46,7 @@ def test_clusters_mode_writes_speakers_with_samples() -> None:
 def test_score_mode_writes_one_similarity_per_word() -> None:
     job = load_job()
     spec = {"profile_id": 3, "profile": HOST, "words": [[1.0, 1.4], [12.0, 12.5], [30.0, 30.2]]}
-    out = job.run("score", "a.mp4", spec, "cpu", two_voices, cutter)
+    out = job.run_embed("score", "a.mp4", spec, "cpu", two_voices, cutter)
     assert out["profile_id"] == 3
     assert out["similarities"][0] == 1.0 and out["similarities"][1] == 0.0
     assert len(out["similarities"]) == 3
@@ -54,7 +54,7 @@ def test_score_mode_writes_one_similarity_per_word() -> None:
 
 def test_clips_mode_caps_clip_length() -> None:
     job = load_job()
-    out = job.run(
+    out = job.run_embed(
         "clips", "a.mp4", {"clips": [{"id": 7, "start": 1, "end": 30}]}, "cpu", two_voices, cutter
     )
     assert base64.b64decode(out["clips"][0]["audio"]) == b"ogg:1.00-9.00"

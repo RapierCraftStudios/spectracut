@@ -138,7 +138,7 @@ def run_clips(src: str, spec: dict[str, Any], cutter: Cutter) -> dict[str, Any]:
     return {"clips": clips}
 
 
-def run(
+def run_embed(
     mode: str,
     src: str,
     spec: dict[str, Any],
@@ -170,7 +170,7 @@ def main(
     spec_path = Path(args.spec)
     try:
         spec = json.loads(spec_path.read_text(encoding="utf-8"))
-        result = run(args.mode, args.input, spec, args.device, embedder, cutter)
+        result = run_embed(args.mode, args.input, spec, args.device, embedder, cutter)
     except (EmbedFailed, OSError, ValueError, KeyError, subprocess.CalledProcessError) as e:
         print(f"embed failed: {type(e).__name__}: {e}", file=sys.stderr)
         return 1
