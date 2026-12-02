@@ -21,6 +21,7 @@ from spectracut.render.worker import (
     GPU_EXECUTORS,
     QA_JOB,
     RENDER_JOB,
+    SHORT_GAMEPLAY_JOB,
     Agent,
     ResourcePolicy,
     check_server_url,
@@ -36,6 +37,12 @@ FETCH_PAYLOAD = {
     "start_s": 600,
     "end_s": 660,
     "output": "rw-fetch-1.json",
+}
+SHORT_PAYLOAD = {
+    "input": "D:/isd/a.mp4",
+    "output": "D:/out/short-1.mp4",
+    "candidate": {"id": "c1", "start": 8.0, "end": 40.0, "hook_s": 11.0, "category": "fail"},
+    "laughter": [{"kind": "laughter", "start": 16.0, "end": 18.5, "peak": 0.9}],
 }
 
 
@@ -60,6 +67,13 @@ def test_cpu_and_gpu_executors_cover_the_same_job_kinds() -> None:
             assert cpu_argv[:2] == gpu_argv[:2] == [sys.executable, str(FETCH_JOB)]
             assert _spec(cpu_argv) == _spec(gpu_argv) == FETCH_PAYLOAD
             assert not {"cuda", "h264_nvenc"} & set(cpu_argv + gpu_argv)
+            continue
+        if kind == JobKind.short_gameplay:  # spec file: candidate, spans and captions
+            cpu_argv = CPU_EXECUTORS[kind](SHORT_PAYLOAD)
+            gpu_argv = GPU_EXECUTORS[kind](SHORT_PAYLOAD)
+            assert _spec(cpu_argv) == _spec(gpu_argv) == SHORT_PAYLOAD
+            assert not {"cuda", "h264_nvenc"} & set(cpu_argv)
+            assert {"cuda", "h264_nvenc"} <= set(gpu_argv)
             continue
         payload = {**PAYLOAD, "mode": "clusters"} if kind == JobKind.embed else PAYLOAD
         cpu_argv = CPU_EXECUTORS[kind](payload)
@@ -87,6 +101,25 @@ def test_qa_executor_runs_the_qa_job_script() -> None:
     assert QA_JOB.is_file()
     assert argv[argv.index("--input") + 1] == "in.mov"
     assert argv[argv.index("--output") + 1] == PAYLOAD["output"]
+
+
+def test_short_gameplay_executor_runs_the_job_script_with_a_spec_file() -> None:
+    gpu = GPU_EXECUTORS[JobKind.short_gameplay](SHORT_PAYLOAD)
+    cpu = CPU_EXECUTORS[JobKind.short_gameplay](SHORT_PAYLOAD)
+    assert gpu[:2] == cpu[:2] == [sys.executable, str(SHORT_GAMEPLAY_JOB)]
+    assert SHORT_GAMEPLAY_JOB.is_file() and SHORT_GAMEPLAY_JOB.name == "short_gameplay.py"
+    assert gpu[gpu.index("--encoder") + 1] == "h264_nvenc"
+    assert gpu[gpu.index("--hwaccel") + 1] == "cuda"
+    assert cpu[cpu.index("--encoder") + 1] == "libx264" and "--hwaccel" not in cpu
+    for argv in (gpu, cpu):
+        assert os.path.basename(argv[argv.index("--spec") + 1]).startswith("sc-short-")
+        assert _spec(argv) == SHORT_PAYLOAD
+    with pytest.raises(ValueError, match="candidate"):
+        GPU_EXECUTORS[JobKind.short_gameplay](PAYLOAD)
+
+
+def test_short_gameplay_needs_nvenc_on_a_gpu_worker() -> None:
+    assert queue.DEFAULT_CAPS[JobKind.short_gameplay] == ("nvenc",)
 
 
 def test_render_spec_file_holds_the_whole_payload() -> None:
@@ -162,6 +195,24 @@ def test_qa_job_runs_under_the_agents_low_priority_policy() -> None:
     assert argv[:2] == [sys.executable, str(QA_JOB)]
     assert used is policy and used.nice is True and used.mem_cap_mb == 3072
     assert Agent("http://127.0.0.1:1", "w").policy.nice is True  # low priority by default
+
+
+def test_short_gameplay_job_runs_under_the_agents_low_priority_ram_capped_policy() -> None:
+    """MrDubey is the owner's work PC: a gameplay Short renders at low priority under a RAM cap."""
+    calls: list[tuple[list[str], ResourcePolicy]] = []
+
+    def runner(argv: list[str], policy: ResourcePolicy) -> int:
+        calls.append((argv, policy))
+        return 0
+
+    policy = ResourcePolicy(nice=True, mem_cap_mb=6144)
+    agent = Agent("http://127.0.0.1:1", "mrdubey-1", runner=runner, policy=policy, probe=cpu_probe)
+    ok, _ = agent.execute({"id": 9, "kind": "short_gameplay", "payload": SHORT_PAYLOAD})
+    assert ok is True
+    [(argv, used)] = calls
+    assert argv[:2] == [sys.executable, str(SHORT_GAMEPLAY_JOB)]
+    assert used is policy and used.nice is True and used.mem_cap_mb == 6144
+    os.unlink(argv[argv.index("--spec") + 1])
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX limits")

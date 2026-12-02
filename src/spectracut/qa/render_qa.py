@@ -64,6 +64,7 @@ _FREEZE_START = re.compile(rf"freeze_start:\s*{_NUM}")
 _FREEZE_END = re.compile(rf"freeze_end:\s*{_NUM}")
 _SILENCE_START = re.compile(rf"silence_start:\s*{_NUM}")
 _SILENCE_END = re.compile(rf"silence_end:\s*{_NUM}")
+_VIDEO_SIZE = re.compile(r"Stream #\d+:\d+.*?: Video: .*?\b(\d{2,5})x(\d{2,5})\b")
 
 
 def _interval(start: float, end: float) -> QAInterval:
@@ -98,11 +99,22 @@ def _deliberate(span: QAInterval, ranges: Sequence[tuple[float, float]]) -> bool
     return any(lo <= span.start and span.end <= hi for lo, hi in ranges)
 
 
-def parse_qa(stderr: str, deliberate: Sequence[tuple[float, float]] = ()) -> QAReport:
+def video_size(stderr: str) -> tuple[int, int] | None:
+    """Width and height of the first video stream ffmpeg lists in its stderr."""
+    m = _VIDEO_SIZE.search(stderr)
+    return None if m is None else (int(m.group(1)), int(m.group(2)))
+
+
+def parse_qa(
+    stderr: str,
+    deliberate: Sequence[tuple[float, float]] = (),
+    expect_size: tuple[int, int] | None = None,
+) -> QAReport:
     """The QA report from the stderr of ``qa_argv``.
 
     ``deliberate`` lists ``(start, end)`` seconds of intended pauses: a silence wholly inside one
-    is not a finding.
+    is not a finding. ``expect_size`` (width, height), when given, fails a render of another
+    resolution (e.g. ``(1080, 1920)`` for a 9:16 Short).
     """
     lines = stderr.splitlines()
     until = _media_duration(stderr)
@@ -132,6 +144,13 @@ def parse_qa(stderr: str, deliberate: Sequence[tuple[float, float]] = ()) -> QAR
             f"loudness {level.integrated:.1f} LUFS, true peak {level.true_peak:.1f} dBTP "
             f"(target {TARGET_I:g} ±{TOLERANCE_LU:g} LUFS, peak at most {TARGET_TP:g} dBTP)"
         )
+    if expect_size is not None:
+        size = video_size(stderr)
+        want = f"{expect_size[0]}x{expect_size[1]}"
+        if size is None:
+            issues.append(f"resolution could not be measured (expected {want})")
+        elif size != tuple(expect_size):
+            issues.append(f"resolution {size[0]}x{size[1]} (expected {want})")
     return QAReport(
         passed=not issues,
         black=black,
@@ -148,12 +167,13 @@ def run_qa(
     path: str,
     deliberate: Sequence[tuple[float, float]] = (),
     capture: Capture = capture_stderr,
+    expect_size: tuple[int, int] | None = None,
 ) -> QAReport:
     rc, err = capture(qa_argv(path))
     if rc != 0:
         tail = err.strip().splitlines()[-1:] or [""]
         raise QAFailed(f"ffmpeg exited {rc} analysing {path}: {tail[0]}")
-    return parse_qa(err, deliberate)
+    return parse_qa(err, deliberate, expect_size)
 
 
 def require_publishable(render: Render) -> None:

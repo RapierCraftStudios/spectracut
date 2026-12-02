@@ -20,6 +20,7 @@ from spectracut.qa.render_qa import (
     qa_argv,
     require_publishable,
     run_qa,
+    video_size,
 )
 
 QA_JOB = Path(__file__).resolve().parents[2] / "host/spectracut_host/worker/jobs/qa.py"
@@ -131,6 +132,47 @@ def test_loudness_is_part_of_the_verdict() -> None:
     assert parse_qa(_summary(tp=-0.5)).passed is False
     unmeasured = parse_qa("no summary")
     assert unmeasured.loudness is None and unmeasured.issues == ["loudness could not be measured"]
+
+
+PORTRAIT = (
+    "  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, "
+    "progressive), 1080x1920 [SAR 1:1 DAR 9:16], 4021 kb/s, 30 fps, 30 tbr (default)\n"
+)
+LANDSCAPE = PORTRAIT.replace("1080x1920 [SAR 1:1 DAR 9:16]", "1920x1080 [SAR 1:1 DAR 16:9]")
+
+
+def test_video_size_reads_the_first_video_stream() -> None:
+    assert video_size(PORTRAIT) == (1080, 1920)
+    assert video_size(LANDSCAPE) == (1920, 1080)
+    assert video_size("  Stream #0:1: Audio: aac (LC), 48000 Hz, stereo") is None
+
+
+def test_resolution_check_fails_a_short_that_is_not_1080x1920() -> None:
+    assert parse_qa(PORTRAIT + _summary(), expect_size=(1080, 1920)).passed is True
+    wrong = parse_qa(LANDSCAPE + _summary(), expect_size=(1080, 1920))
+    assert wrong.passed is False and wrong.issues == ["resolution 1920x1080 (expected 1080x1920)"]
+    unknown = parse_qa(_summary(), expect_size=(1080, 1920))
+    assert unknown.passed is False and "resolution could not be measured" in unknown.issues[0]
+
+
+def test_resolution_is_not_checked_unless_asked() -> None:
+    assert parse_qa(LANDSCAPE + _summary()).passed is True
+    assert parse_qa(_summary()).passed is True
+
+
+def test_a_short_must_be_minus_14_lufs_without_clipping_and_1080x1920() -> None:
+    ok = parse_qa(PORTRAIT + _summary(i=-14.0, tp=-1.2), expect_size=(1080, 1920))
+    assert ok.passed is True
+    clipped = parse_qa(PORTRAIT + _summary(i=-14.0, tp=0.3), expect_size=(1080, 1920))
+    assert clipped.passed is False and "true peak 0.3" in clipped.issues[0]
+    quiet = parse_qa(PORTRAIT + _summary(i=-19.0), expect_size=(1080, 1920))
+    assert quiet.passed is False and quiet.issues[0].startswith("loudness -19.0 LUFS")
+
+
+def test_run_qa_passes_the_expected_size_through() -> None:
+    report = run_qa("s.mp4", capture=lambda argv: (0, LANDSCAPE + _summary()),
+                    expect_size=(1080, 1920))  # fmt: skip
+    assert report.passed is False and report.issues[0].startswith("resolution 1920x1080")
 
 
 def test_qa_argv_is_one_pass_with_every_detector() -> None:
