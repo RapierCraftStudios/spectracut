@@ -18,6 +18,7 @@ from spectracut.clips import gameplay_miner as gm
 from spectracut.clips.audio_events import queue_audio_events
 from spectracut.db.models import (
     Approval,
+    ArchiveApproval,
     Asset,
     AudioEventFeatures,
     LiveStream,
@@ -253,6 +254,7 @@ def test_two_hour_stream_has_three_shorts_in_the_approval_queue_within_six_hours
     assert len(shorts) == len(drafts) and {j.status for j in shorts} == {"done"}
     # guardrail: drafts only, never approved or sent
     assert session.exec(select(Approval)).all() == []
+    assert session.exec(select(ArchiveApproval)).all() == []
     assert all(d.remote_id is None for d in drafts)
 
 
