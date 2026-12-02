@@ -63,7 +63,7 @@ class Series:
 
 
 @dataclass
-class SyncResult:
+class ChannelSyncResult:
     video_id: str
     playlists: dict[str, str] = field(default_factory=dict)
     positions: dict[str, int] = field(default_factory=dict)
@@ -119,7 +119,7 @@ def sync_upload(
     series: list[Series],
     captions: Mapping[str, str] | None = None,
     localizations: Mapping[str, Mapping[str, str]] | None = None,
-) -> SyncResult:
+) -> ChannelSyncResult:
     """Put an approved, uploaded video into its series playlists with captions and localizations."""
     queue.require_approval(session, publication)  # the upload approval
     if not account.connected:
@@ -127,7 +127,7 @@ def sync_upload(
     video_id = publication.remote_id
     if not video_id:
         raise queue.QueueConflict("the video is not uploaded yet")
-    result = SyncResult(video_id=video_id)
+    result = ChannelSyncResult(video_id=video_id)
     for item in series:
         if item.playlist_id is None:
             item.playlist_id = provider.create_playlist(item.title)

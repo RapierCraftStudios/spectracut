@@ -38,7 +38,7 @@ class Candidate:
     retention: float = 0.0
 
 
-def rank(candidates: Sequence[Candidate], exclude: str) -> list[Candidate]:
+def rank_related(candidates: Sequence[Candidate], exclude: str) -> list[Candidate]:
     """Best next videos first: retention, then views, then id for a stable order."""
     pool = [c for c in candidates if c.video_id != exclude]
     return sorted(pool, key=lambda c: (-c.retention, -c.views, c.video_id))
@@ -52,7 +52,7 @@ def plan_links(
         if not recap_id:
             raise ValueError(f"short {video_id} has no recap or stream to link")
         return {"video_id": video_id, "kind": "short", "related_video_id": recap_id}
-    ranked = [c.video_id for c in rank(candidates, video_id)]
+    ranked = [c.video_id for c in rank_related(candidates, video_id)]
     if not ranked:
         raise ValueError(f"no other video in the series to link from {video_id}")
     return {
