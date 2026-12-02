@@ -16,8 +16,10 @@ from sqlmodel import Session
 
 from spectracut.api.projects import list_projects
 from spectracut.db.session import get_engine, migrate
+from spectracut.providers.registry import ProviderNotConfigured, Service, get_provider
 from spectracut.render.picker import caps_of
 from spectracut.render.registry import live_workers, utcnow
+from spectracut.seo.rank_tracker import track_due
 
 content_app = typer.Typer(no_args_is_help=True)
 projects_app = typer.Typer(help="Video projects.", no_args_is_help=True)
@@ -43,6 +45,22 @@ def migrate_command() -> None:
     typer.echo("Migrations applied.")
 
 
+def _track_ranks() -> None:
+    """Daily SEO rank and search-traffic tracking (idempotent per UTC day, so every tick is safe).
+
+    A configured-but-missing YouTube adapter is reported, not fatal: the scheduler keeps running.
+    """
+    try:
+        youtube = get_provider(Service.youtube)
+    except ProviderNotConfigured as err:
+        typer.echo(f"scheduler: rank tracker skipped ({err})")
+        return
+    with Session(get_engine()) as session:
+        written = track_due(session, youtube, utcnow())
+    if written:
+        typer.echo(f"scheduler: rank tracker recorded {written} rows")
+
+
 @content_app.command()
 def scheduler(
     interval: float = typer.Option(60.0, help="Seconds between ticks."),
@@ -60,6 +78,7 @@ def scheduler(
         signal.signal(signal.SIGINT, _stop)
     while True:
         typer.echo("scheduler: tick (no jobs queued)")
+        _track_ranks()
         if once or stop.wait(interval):
             break
     typer.echo("scheduler: stopped")

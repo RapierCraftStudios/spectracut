@@ -150,7 +150,7 @@ def test_moved_module_left_no_copy_in_the_import_tree(rel: str) -> None:
 def test_migrations_and_prompts_moved_with_their_modules() -> None:
     base = ROOT / "src" / "spectracut"
     versions = sorted((base / "db" / "migrations" / "versions").glob("*.py"))
-    assert len(versions) == 11
+    assert len(versions) >= 11  # the moved migrations; new ones are added after them
     assert (base / "writer" / "prompts" / "system.md").is_file()
     assert (base / "writer" / "voice_profile.md").is_file()
     assert (ROOT / "alembic.ini").is_file()

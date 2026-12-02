@@ -135,6 +135,19 @@ def payload_fields(payload: Mapping[str, Any]) -> PublicationFields:
     )
 
 
+def seo_upload_meta(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Upload fields ``seo.metadata.apply_seo`` added, if any: ``localizations`` need
+    ``snippet.defaultLanguage`` set (https://developers.google.com/youtube/v3/docs/videos#localizations)
+    and ``snippet.categoryId`` is the video category."""
+    meta: dict[str, Any] = {}
+    if payload.get("localizations"):
+        meta["localizations"] = payload["localizations"]
+        meta["default_language"] = payload.get("default_language", CAPTION_LANGUAGE)
+    if payload.get("category_id"):
+        meta["category_id"] = payload["category_id"]
+    return meta
+
+
 def publish(session: Session, publication: Publication, provider: YouTubeProvider) -> str:
     """Upload under a matching approval: video, then thumbnail, then captions.
 
@@ -152,6 +165,7 @@ def publish(session: Session, publication: Publication, provider: YouTubeProvide
             privacy=payload["privacy"],
             publish_at=payload["publish_at"],
             paid_promotion=payload["paid_promotion"],
+            **seo_upload_meta(payload),
         )
         publication.remote_id = str(video_id)
         session.add(publication)
@@ -161,6 +175,11 @@ def publish(session: Session, publication: Publication, provider: YouTubeProvide
     assert video_id is not None
     if payload.get("thumbnail_path"):
         provider.set_thumbnail(video_id, payload["thumbnail_path"])
-    if payload.get("captions_srt"):
+    tracks = payload.get("caption_tracks")
+    if tracks:
+        # One captions.insert per language (https://developers.google.com/youtube/v3/docs/captions/insert).
+        for track in tracks:
+            provider.insert_caption(video_id, track["srt"], track["language"])
+    elif payload.get("captions_srt"):
         provider.insert_caption(video_id, payload["captions_srt"], CAPTION_LANGUAGE)
     return video_id
