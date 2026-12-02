@@ -123,7 +123,7 @@ class Sting:
 
 
 @dataclass(frozen=True)
-class Piece:
+class ShortPiece:
     """One stretch of the output: clip-time [src_a, src_b) at `speed`, maybe reversed, or a
     freeze of the frame at src_a for `freeze` seconds."""
 
@@ -204,7 +204,7 @@ class ShortPlan:
     end: float
     payoff_s: float  # source seconds
     reaction_end_s: float  # source seconds
-    pieces: list[Piece]
+    pieces: list[ShortPiece]
     treatment: Treatment
     overlays: list[Overlay]
     mix: MixPlan
@@ -254,7 +254,7 @@ def _overlaps(a: float, b: float, spans: Sequence[tuple[float, float]]) -> bool:
     return any(a < y and x < b for x, y in spans)
 
 
-def _map_span(pieces: Sequence[Piece], a: float, b: float) -> list[tuple[float, float]]:
+def _map_span(pieces: Sequence[ShortPiece], a: float, b: float) -> list[tuple[float, float]]:
     """Output-time images of clip-time [a, b) in every piece that plays it."""
     out: list[tuple[float, float]] = []
     t0 = 0.0
@@ -270,7 +270,7 @@ def _map_span(pieces: Sequence[Piece], a: float, b: float) -> list[tuple[float, 
     return out
 
 
-def _out_time(pieces: Sequence[Piece], x: float) -> float:
+def _out_time(pieces: Sequence[ShortPiece], x: float) -> float:
     """Output time where clip time x first plays at normal speed."""
     t0 = 0.0
     for p in pieces:
@@ -375,19 +375,19 @@ def plan_short(
     # pieces in clip time (0 = start)
     if kind == TREAT_REPLAY:
         ra, rb = max(0.0, pay_c - REPLAY_PRE_S), min(clip_len, pay_c + REPLAY_POST_S)
-        replay = Piece(ra, rb, REPLAY_SPEED, reverse_replay)
-        pieces = [Piece(0.0, rb), replay]
+        replay = ShortPiece(ra, rb, REPLAY_SPEED, reverse_replay)
+        pieces = [ShortPiece(0.0, rb), replay]
         if clip_len - rb > 1e-3:
-            pieces.append(Piece(rb, clip_len))
+            pieces.append(ShortPiece(rb, clip_len))
     elif kind == TREAT_FREEZE:
         for a, b in laughs:  # never silence a laugh: freeze just before it instead
             if a - start < pay_c < b - start:
                 pay_c = max(0.0, a - start)
-        pieces = [Piece(0.0, pay_c), Piece(pay_c, pay_c, freeze=FREEZE_S)]
-        pieces.append(Piece(pay_c, clip_len))
+        pieces = [ShortPiece(0.0, pay_c), ShortPiece(pay_c, pay_c, freeze=FREEZE_S)]
+        pieces.append(ShortPiece(pay_c, clip_len))
         pieces = [p for p in pieces if p.freeze or p.src_b - p.src_a > 1e-3]
     else:
-        pieces = [Piece(0.0, clip_len)]
+        pieces = [ShortPiece(0.0, clip_len)]
 
     def mapped(spans: Sequence[tuple[float, float]]) -> list[tuple[float, float]]:
         out: list[tuple[float, float]] = []
