@@ -299,6 +299,7 @@ spectracut/
     qa/                          # automated QA checks + report
     distribution/                # export presets, UTMs, metrics ingest, variant ranking, publish queue + YouTube adapter
     ingest/                      # footage watcher manifests, Asset records, disk-budgeted proxies, transcripts
+    clips/                       # gameplay clip mining: audio events, chat replay, highlight miner
     prompter/                    # voice-following teleprompter: streaming ASR aligned to the locked script
     providers/                   # pluggable providers (+ mocks): tts, sfx, image, vision, storage
     api/                         # FastAPI app (local + cloud)

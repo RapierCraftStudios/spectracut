@@ -914,3 +914,51 @@ class PublicationRead(SQLModel):
     approvals: list[ApprovalRead] = Field(default_factory=list)
     diff: list[FieldDiff] = Field(default_factory=list)
     preview_url: str | None = None
+
+
+# --- gameplay audio events (#457) --------------------------------------------------------------
+
+MAX_AUDIO_EVENT_WINDOWS = 120_000  # 0.5 s hop: over 16 h of audio
+MAX_AUDIO_EVENT_SCORES = 16
+
+
+class AudioEventFeatures(SQLModel, table=True):
+    """AudioSet tagger windows of one Asset (JSON features only: no audio reaches the server)."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    asset_id: int = Field(index=True, unique=True)
+    tagger: str = Field(default="", max_length=64)
+    window_s: float = 1.0
+    hop_s: float = 0.5
+    duration_s: float = 0.0
+    window_count: int = 0
+    windows: str = Field(default="[]", sa_type=Text)  # [AudioEventWindowIn]
+    created_at: datetime = Field(default_factory=_now)
+
+
+class AudioEventWindowIn(SQLModel):
+    start: float = Field(ge=0)
+    end: float = Field(ge=0)
+    scores: dict[str, float] = Field(default_factory=dict, max_length=MAX_AUDIO_EVENT_SCORES)
+    rms_db: float = -120.0
+    speaker: int | None = None
+
+
+class AudioEventsUpload(SQLModel):
+    """What the audio_events job writes for one asset."""
+
+    tagger: str = Field(default="", max_length=64)
+    window_s: float = Field(default=1.0, gt=0)
+    hop_s: float = Field(default=0.5, gt=0)
+    duration_s: float = Field(default=0.0, ge=0)
+    windows: list[AudioEventWindowIn] = Field(
+        default_factory=list, max_length=MAX_AUDIO_EVENT_WINDOWS
+    )
+
+
+class AudioEventSpanRead(SQLModel):
+    kind: str
+    start: float
+    end: float
+    peak: float
+    laughers: int | None = None
