@@ -245,7 +245,7 @@ def test_two_hour_stream_has_three_shorts_in_the_approval_queue_within_six_hours
     drafts = session.exec(select(Publication)).all()
     assert ps.MIN_SHORTS <= len(drafts) <= ps.MAX_SHORTS
     assert {d.status for d in drafts} == {"draft"}
-    assert sorted(json.loads(run.draft_ids)) == sorted(d.id for d in drafts)
+    assert sorted(json.loads(run.draft_ids)) == sorted(d.id or 0 for d in drafts)
     renders = {r.id: r for r in session.exec(select(Render)).all()}
     for d in drafts:
         assert renders[d.render_id].output_path, "each draft points at a rendered Short"
