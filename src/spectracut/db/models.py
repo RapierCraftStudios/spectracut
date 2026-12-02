@@ -243,6 +243,8 @@ class RenderJob(SQLModel, table=True):
     claimed_at: datetime | None = None
     attempts: int = 0
     outputs: str = "{}"
+    # Higher runs first; 0 is the normal queue (post-stream fast clips raise it, #442).
+    priority: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     created_at: datetime = Field(default_factory=_now)
 
 
@@ -1036,3 +1038,64 @@ class AudioEventSpanRead(SQLModel):
     end: float
     peak: float
     laughers: int | None = None
+
+
+class LiveStreamStatus(StrEnum):
+    draft = "draft"
+    approved = "approved"
+    scheduled = "scheduled"
+    failed = "failed"
+
+
+class LiveStream(SQLModel, table=True):
+    """One live stream of a workspace project (#442). ``payload`` is the announcement bundle
+    (YouTube broadcast, Discord event, community post, X/IG drafts); ``payload_hash`` its sha256.
+
+    ``vod_id`` is the YouTube broadcast id, which becomes the VOD's video id after the stream.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    vod_id: str | None = Field(default=None, index=True, max_length=32)
+    scheduled_at: datetime
+    status: str = Field(default=LiveStreamStatus.draft.value, index=True, max_length=16)
+    payload: str = Field(sa_type=Text)
+    payload_hash: str = Field(max_length=64)
+    error: str | None = Field(default=None, max_length=2000)
+    created_at: datetime = Field(default_factory=_now)
+    updated_at: datetime = Field(default_factory=_now)
+
+
+class LiveApproval(SQLModel, table=True):
+    """A recorded human approval of one live stream's whole bundle, by its exact hash."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    stream_id: int = Field(foreign_key="livestream.id", index=True)
+    approved_by: str = Field(max_length=64)
+    approved_at: datetime = Field(default_factory=_now)
+    payload_hash: str = Field(max_length=64)
+
+
+class StreamMarker(SQLModel, table=True):
+    """A moment on a stream's timeline (e.g. a chat spike) at ``t_s`` seconds, scored ``z``."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    stream_id: int = Field(foreign_key="livestream.id", index=True)
+    t_s: float
+    kind: str = Field(max_length=32)
+    z: float = 0.0
+    source: str = Field(max_length=32)
+    created_at: datetime = Field(default_factory=_now)
+
+
+class PostStreamRun(SQLModel, table=True):
+    """The fast post-stream clip pipeline of one stream; job and draft ids are JSON lists."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    stream_id: int = Field(foreign_key="livestream.id", index=True)
+    state: str = Field(index=True, max_length=16)
+    deadline_at: datetime
+    job_ids: str = Field(default="[]", sa_type=Text)
+    draft_ids: str = Field(default="[]", sa_type=Text)
+    created_at: datetime = Field(default_factory=_now)
+    updated_at: datetime = Field(default_factory=_now)
