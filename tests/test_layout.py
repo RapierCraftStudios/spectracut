@@ -40,6 +40,7 @@ CORE_MODULES = [
     "script",
     "ingest",
     "prompter",
+    "clips",
 ]
 
 LAYOUT_PATHS = [

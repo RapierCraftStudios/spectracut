@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from spectracut.api import assets as assets_api
 from spectracut.api import (
+    clips,
     edit,
     projects,
     prompter,
@@ -79,6 +80,7 @@ def create_app() -> FastAPI:
     app.include_router(publish.drafts)
     app.include_router(publish.router)
     app.include_router(voice.router)
+    app.include_router(clips.router)
     app.include_router(youtube.router)
     mount_web(app, web_dist())
     return app

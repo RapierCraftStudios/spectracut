@@ -166,6 +166,29 @@ def _fetch() -> ArgvBuilder:
     return build
 
 
+AUDIO_EVENTS_JOB = TRANSCRIBE_JOB.with_name("audio_events.py")
+
+
+def _audio_events(device: str) -> ArgvBuilder:
+    """AudioSet tagger windows of one media file via the job script; it writes JSON for upload
+    (clips.audio_events) and falls back to the CPU itself."""
+
+    def build(payload: Mapping[str, Any]) -> list[str]:
+        src, dst = _io(payload)
+        return [
+            sys.executable,
+            str(AUDIO_EVENTS_JOB),
+            "--input",
+            src,
+            "--output",
+            dst,
+            "--device",
+            device,
+        ]
+
+    return build
+
+
 GPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.transcode: _ffmpeg(True, "h264_nvenc", "-preset", "p5"),
     JobKind.proxy: _ffmpeg(True, "h264_nvenc", "-vf", "scale=-2:720", "-preset", "p1"),
@@ -174,6 +197,7 @@ GPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.qa: _qa(),  # CPU work on both tables: ffmpeg analysis filters have no GPU path
     JobKind.embed: _embed("cuda"),
     JobKind.fetch: _fetch(),  # network work on both tables
+    JobKind.audio_events: _audio_events("cuda"),
 }
 
 CPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
@@ -184,6 +208,7 @@ CPU_EXECUTORS: dict[JobKind, ArgvBuilder] = {
     JobKind.qa: _qa(),
     JobKind.embed: _embed("cpu"),
     JobKind.fetch: _fetch(),
+    JobKind.audio_events: _audio_events("cpu"),
 }
 
 
