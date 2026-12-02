@@ -12,10 +12,12 @@ from types import FrameType
 
 import typer
 import uvicorn
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from spectracut.api.projects import list_projects
+from spectracut.db.models import Project
 from spectracut.db.session import get_engine, migrate
+from spectracut.projects.selection import selected_slug
 from spectracut.providers.registry import ProviderNotConfigured, Service, get_provider
 from spectracut.render.picker import caps_of
 from spectracut.render.registry import live_workers, utcnow
@@ -86,10 +88,14 @@ def scheduler(
 
 @projects_app.command("list")
 def projects_list() -> None:
-    """List projects, newest first."""
+    """List videos, newest first; only the selected workspace project's (see ``project use``)."""
     migrate()
     with Session(get_engine()) as session:
         rows = list_projects(session)
+        slug = selected_slug()
+        if slug:
+            ws = session.exec(select(Project).where(Project.slug == slug)).first()
+            rows = [v for v in rows if ws is not None and v.project_id == ws.id]
     if not rows:
         typer.echo("No projects.")
         return

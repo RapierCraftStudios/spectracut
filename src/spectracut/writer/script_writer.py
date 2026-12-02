@@ -18,7 +18,8 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from spectracut.db.models import ProjectFormat
+from spectracut.db.models import Project, ProjectFormat
+from spectracut.projects.voice import voice_for
 from spectracut.providers.base import TextProvider
 from spectracut.script.format import CUE_TYPES, ScriptError
 from spectracut.script.parser import ParseResult, parse
@@ -146,8 +147,11 @@ def voice_profile() -> str:
     return _resource("spectracut.writer", "voice_profile.md")
 
 
-def system_prompt() -> str:
-    return _fill(_resource("spectracut.writer.prompts", "system.md"), voice_profile=voice_profile())
+def system_prompt(project: Project | None = None) -> str:
+    """The system prompt; a non-default project brings its own voice, never the built-in one."""
+    return _fill(
+        _resource("spectracut.writer.prompts", "system.md"), voice_profile=voice_for(project)
+    )
 
 
 def outline_prompt(topic: str, notes: str, fmt: ProjectFormat) -> str:
@@ -228,10 +232,15 @@ def compose(
 
 
 def write_steps(
-    provider: TextProvider, *, topic: str, notes: str = "", fmt: ProjectFormat
+    provider: TextProvider,
+    *,
+    topic: str,
+    notes: str = "",
+    fmt: ProjectFormat,
+    project: Project | None = None,
 ) -> Generator[str, None, DraftScript]:
     """Yield each stage name before running it; return the draft when done."""
-    system = system_prompt()
+    system = system_prompt(project)
     yield "outline"
     outline = _ask(provider, system, outline_prompt(topic, notes, fmt), Outline, "outline")
     beats = _beat_types(outline)
