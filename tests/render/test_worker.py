@@ -17,6 +17,7 @@ from spectracut.render.queue import JobKind
 from spectracut.render.worker import (
     BELOW_NORMAL_PRIORITY_CLASS,
     CPU_EXECUTORS,
+    FETCH_JOB,
     GPU_EXECUTORS,
     QA_JOB,
     RENDER_JOB,
@@ -28,6 +29,14 @@ from spectracut.render.worker import (
 )
 
 PAYLOAD = {"input": "in.mov", "output": "out.mp4"}
+FETCH_PAYLOAD = {
+    "mode": "section",
+    "url": "https://www.youtube.com/watch?v=abc",
+    "vod_id": "abc",
+    "start_s": 600,
+    "end_s": 660,
+    "output": "rw-fetch-1.json",
+}
 
 
 def cpu_probe(**_: Any) -> dict[str, Any]:
@@ -45,8 +54,18 @@ def _spec(argv: list[str]) -> dict[str, Any]:
 def test_cpu_and_gpu_executors_cover_the_same_job_kinds() -> None:
     assert set(CPU_EXECUTORS) == set(GPU_EXECUTORS) == set(JobKind)
     for kind in JobKind:
-        cpu_argv = CPU_EXECUTORS[kind](PAYLOAD)
-        gpu_argv = GPU_EXECUTORS[kind](PAYLOAD)
+        if kind == JobKind.fetch:  # network work: same script and spec on both tables
+            cpu_argv = CPU_EXECUTORS[kind](FETCH_PAYLOAD)
+            gpu_argv = GPU_EXECUTORS[kind](FETCH_PAYLOAD)
+            assert cpu_argv[:2] == gpu_argv[:2] == [sys.executable, str(FETCH_JOB)]
+            assert _spec(cpu_argv) == _spec(gpu_argv) == FETCH_PAYLOAD
+            assert not {"cuda", "h264_nvenc"} & set(cpu_argv + gpu_argv)
+            continue
+        payload = {**PAYLOAD, "mode": "clusters"} if kind == JobKind.embed else PAYLOAD
+        cpu_argv = CPU_EXECUTORS[kind](payload)
+        gpu_argv = GPU_EXECUTORS[kind](payload)
+        if kind == JobKind.embed:  # spec file too: word spans of a long VOD
+            assert _spec(cpu_argv) == _spec(gpu_argv) == payload
         if kind == JobKind.render:  # the payload goes in a spec file, not on the command line
             assert cpu_argv[:2] == [sys.executable, str(RENDER_JOB)]
             assert cpu_argv[cpu_argv.index("--encoder") + 1] == "libx264"
@@ -238,3 +257,33 @@ def test_proxy_upload_rejected_below_floor_fails_the_job(
         {"id": 1, "kind": "proxy", "payload": {**payload, "upload": "https://evil.example/x"}}
     )
     assert ok is False and "/api/" in outputs["error"]
+
+
+def test_fetch_job_runs_under_the_resource_policy(client: TestClient) -> None:
+    with Session(get_engine()) as session:
+        queue.enqueue(session, JobKind.fetch, FETCH_PAYLOAD)
+    seen: list[tuple[list[str], ResourcePolicy]] = []
+
+    def fake_runner(argv: list[str], policy: ResourcePolicy) -> int:
+        seen.append((argv, policy))
+        return 3  # no report: the job fails, nothing is uploaded
+
+    policy = ResourcePolicy(nice=True, mem_cap_mb=2048)
+    agent = Agent(
+        "http://127.0.0.1:8000",
+        "ci-cpu",
+        cpu=True,
+        client=client,
+        runner=fake_runner,
+        probe=cpu_probe,
+        policy=policy,
+    )
+    assert agent.tick() is True
+    argv, used = seen[0]
+    assert argv[1] == str(FETCH_JOB) and used == policy and used.nice and used.mem_cap_mb == 2048
+
+
+def test_fetch_payload_without_url_fails_the_job() -> None:
+    agent = Agent("https://x.example", "w", cpu=True, runner=lambda a, p: 0, probe=cpu_probe)
+    ok, outputs = agent.execute({"id": 1, "kind": "fetch", "payload": {"output": "r.json"}})
+    assert ok is False and "'url'" in outputs["error"]

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Structure checks for the merged SpectraCut technical spike (issue #419)."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -68,3 +69,28 @@ def test_link_decision_recorded() -> None:
     block = TEXT.split("```forge-replan-dispositions", 1)[1].split("```", 1)[0]
     for child in ("425", "427", "428"):
         assert f'"{child}": {{\n      "disposition": "unchanged"' in block
+
+
+HELD_CHILDREN = [
+    "376",
+    *(str(i) for i in range(381, 403)),
+    "404",
+    "405",
+    *(str(i) for i in range(408, 416)),
+    "418",
+]
+
+
+def test_contract_conventions_recorded() -> None:
+    section = TEXT.split("### Contract conventions for conformance", 1)[1].split("\n## ", 1)[0]
+    assert "never a directory" in section
+    assert "links a test deliverable" in section
+    assert "This supersedes the directory validate V1 of #416" in section
+
+
+def test_contract_conventions_dispositions() -> None:
+    section = TEXT.split("### Contract conventions for conformance", 1)[1]
+    block = section.split("```forge-replan-dispositions", 1)[1].split("```", 1)[0]
+    children = json.loads(block)["children"]
+    assert sorted(children, key=int) == sorted(HELD_CHILDREN, key=int)
+    assert {v["disposition"] for v in children.values()} == {"unchanged"}

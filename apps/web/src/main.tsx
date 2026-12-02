@@ -8,6 +8,7 @@ import { ApprovalsRoute } from "./routes/approvals";
 import { ProjectsRoute } from "./routes/projects";
 import { PrompterRoute } from "./routes/prompter";
 import { ScriptEditorRoute } from "./routes/script-editor";
+import { VoiceCheckRoute } from "./routes/voice-check";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing");
@@ -20,6 +21,7 @@ createRoot(root).render(
         <Route path="/projects/:id/script" element={<ScriptEditorRoute />} />
         <Route path="/prompter/:id" element={<PrompterRoute />} />
         <Route path="/approvals" element={<ApprovalsRoute />} />
+        <Route path="/voice-check" element={<VoiceCheckRoute />} />
       </Routes>
     </BrowserRouter>
   </StrictMode>,

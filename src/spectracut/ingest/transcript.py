@@ -68,9 +68,17 @@ def transcript_name(asset_id: int) -> str:
     return f"rw-transcript-{asset_id}.json"
 
 
+class NoAudioAsset(ValueError):
+    """The asset was flagged no_audio (silent VOD): transcription skips it."""
+
+
 def enqueue_transcribe(session: Session, asset: Asset) -> int:
-    """Queue a transcribe job (cuda cap). The picker chooses the worker, never a host."""
+    """Queue a transcribe job (cuda cap). The picker chooses the worker, never a host.
+
+    Raises NoAudioAsset for an asset flagged no_audio, so a silent VOD is never transcribed."""
     assert asset.id is not None
+    if asset.no_audio:
+        raise NoAudioAsset(f"asset {asset.id} has no audio; not transcribed")
     payload = {
         "asset_id": asset.id,
         "input": asset.path,
@@ -126,6 +134,12 @@ def store_transcript(
     session.commit()
     session.refresh(row)
     session.refresh(asset)
+    # Once the host's voice is frozen, every new transcript is scored against it.
+    from spectracut.ingest import voice  # voice imports this module
+
+    profile = voice.frozen_profile(session)
+    if profile is not None and row.word_count:
+        voice.queue_score(session, asset, profile)
     return row
 
 

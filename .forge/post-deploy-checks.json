@@ -43,5 +43,15 @@
     "run": "bash deploy/deploy.sh check-tailnet",
     "pass": "exit 0",
     "timeout": 60
+  },
+  "voice-isd-cutoff-precision-recall": {
+    "run": "cd \"${SPECTRACUT_REPO:-$HOME/Projects/SpectraCut}\" && uv run python -m spectracut.ingest.voice_validation report",
+    "pass": "/cutoff=-?\\d\\.\\d\\d precision=(0\\.(8[5-9]|9\\d)|1\\.00) recall=(0\\.[89]\\d|1\\.00)/",
+    "timeout": 120
+  },
+  "youtube-section-fetch-farm": {
+    "run": "cd \"${SPECTRACUT_REPO:-$HOME/Projects/SpectraCut}\" && uv run spectracut youtube fetch-section 2HMWKV0m91w --start 600 --duration 60 --wait --timeout 1500 --server \"${SPECTRACUT_SERVER:-http://127.0.0.1:8480}\"",
+    "pass": "/span_ok true/",
+    "timeout": 1800
   }
 }
