@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The render job queue: enqueue, claim for the picked worker, complete, requeue dead claims.
 
-Workers pull: a worker asks for its next job and gets the oldest queued job that the picker would
-send to it. A job claimed by a worker that stops heart-beating goes back to the queue after 60 s.
+Workers pull: a worker asks for its next job and gets the highest-priority, then oldest, queued
+job that the picker would send to it (post-stream fast clips run at a raised priority, #478).
+A job claimed by a worker that stops heart-beating goes back to the queue after 60 s.
 """
 
 from __future__ import annotations
@@ -68,7 +69,9 @@ def enqueue(
     payload: Mapping[str, Any] | None = None,
     min_vram_mb: int = 0,
     required_caps: Iterable[str] | None = None,
+    priority: int = 0,
 ) -> RenderJob:
+    """Queue a job. ``priority`` 0 is the normal queue; higher is claimed first."""
     kind = JobKind(kind)
     caps = DEFAULT_CAPS[kind] if required_caps is None else tuple(required_caps)
     job = RenderJob(
@@ -76,11 +79,23 @@ def enqueue(
         min_vram_mb=min_vram_mb,
         required_caps=",".join(sorted(set(caps))),
         payload=json.dumps(dict(payload or {})),
+        priority=priority,
     )
     session.add(job)
     session.commit()
     session.refresh(job)
     return job
+
+
+def raise_priority(session: Session, job_id: int, priority: int) -> bool:
+    """Raise a still-queued job to ``priority``; never lowers one or touches a claimed job."""
+    job = session.get(RenderJob, job_id)
+    if job is None or job.status != JobStatus.queued or job.priority >= priority:
+        return False
+    job.priority = priority
+    session.add(job)
+    session.commit()
+    return True
 
 
 def requeue_stale(session: Session, now: datetime, timeout_s: int = REQUEUE_AFTER_S) -> int:
@@ -104,7 +119,7 @@ def requeue_stale(session: Session, now: datetime, timeout_s: int = REQUEUE_AFTE
 
 
 def next_job_for(session: Session, worker_name: str, now: datetime) -> RenderJob | None:
-    """Claim the oldest queued job the picker sends to this worker, if any."""
+    """Claim the queued job the picker sends to this worker: highest priority first, then oldest."""
     requeue_stale(session, now)
     me = session.exec(select(Worker).where(Worker.name == worker_name)).first()
     if me is None:
@@ -113,7 +128,7 @@ def next_job_for(session: Session, worker_name: str, now: datetime) -> RenderJob
     queued = session.exec(
         select(RenderJob)
         .where(RenderJob.status == JobStatus.queued)
-        .order_by(col(RenderJob.created_at), col(RenderJob.id))
+        .order_by(col(RenderJob.priority).desc(), col(RenderJob.created_at), col(RenderJob.id))
     ).all()
     for job in queued:
         chosen = pick(workers, job, now)

@@ -12,6 +12,7 @@ from spectracut.cli.bench import bench_app
 from spectracut.cli.clips import clips_app
 from spectracut.cli.content import content_app
 from spectracut.cli.doctor import doctor
+from spectracut.cli.live import live_app
 from spectracut.cli.project import project_app
 from spectracut.cli.render import hosts_app, render_cmd, status_cmd
 from spectracut.cli.setup import setup_cmd
@@ -27,6 +28,7 @@ app.add_typer(hosts_app, name="hosts")
 app.add_typer(youtube_app, name="youtube")
 app.add_typer(clips_app, name="clips")
 app.add_typer(project_app, name="project")
+app.add_typer(live_app, name="live")
 app.command("render")(render_cmd)
 app.command("status")(status_cmd)
 app.command("doctor")(doctor)

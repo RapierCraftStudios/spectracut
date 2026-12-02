@@ -63,6 +63,16 @@ def _track_ranks() -> None:
         typer.echo(f"scheduler: rank tracker recorded {written} rows")
 
 
+def _post_stream() -> None:
+    """The post-stream fast-clip tick (#478): drafts only; a failure is reported, not fatal."""
+    from spectracut.cli.live import run_tick
+
+    try:
+        run_tick()
+    except Exception as err:  # the scheduler keeps running; the next tick retries
+        typer.echo(f"scheduler: post-stream tick failed ({err})")
+
+
 @content_app.command()
 def scheduler(
     interval: float = typer.Option(60.0, help="Seconds between ticks."),
@@ -81,6 +91,7 @@ def scheduler(
     while True:
         typer.echo("scheduler: tick (no jobs queued)")
         _track_ranks()
+        _post_stream()
         if once or stop.wait(interval):
             break
     typer.echo("scheduler: stopped")

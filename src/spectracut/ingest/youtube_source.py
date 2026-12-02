@@ -292,7 +292,7 @@ def _payload(vod: YoutubeVod, mode: str, output: str, **extra: Any) -> dict[str,
 
 
 def enqueue_audio_fetch(
-    session: Session, vod: YoutubeVod, allowed: Iterable[str] | None = None
+    session: Session, vod: YoutubeVod, allowed: Iterable[str] | None = None, priority: int = 0
 ) -> int:
     """Queue the audio-only fetch. Silent or unavailable VODs are not fetched again."""
     require_allowed(vod.channel_id, allowed)
@@ -300,7 +300,7 @@ def enqueue_audio_fetch(
         raise VodNotFetchable(f"{vod.vod_id} is {vod.status}")
     assert vod.id is not None
     payload = _payload(vod, "audio", f"rw-fetch-{vod.id}-audio.json")
-    job = queue.enqueue(session, JobKind.fetch, payload)
+    job = queue.enqueue(session, JobKind.fetch, payload, priority=priority)
     assert job.id is not None
     vod.audio_job_id = job.id
     vod.status = VodStatus.queued.value
@@ -317,6 +317,7 @@ def enqueue_section_fetch(
     start_s: float,
     end_s: float,
     allowed: Iterable[str] | None = None,
+    priority: int = 0,
 ) -> int:
     """Queue a fetch of video for [start_s, end_s] only, cut with --download-sections."""
     require_allowed(vod.channel_id, allowed)
@@ -329,7 +330,7 @@ def enqueue_section_fetch(
     assert vod.id is not None
     output = f"rw-fetch-{vod.id}-{int(start_s * 1000)}-{int(end_s * 1000)}.json"
     payload = _payload(vod, "section", output, start_s=start_s, end_s=end_s)
-    job = queue.enqueue(session, JobKind.fetch, payload)
+    job = queue.enqueue(session, JobKind.fetch, payload, priority=priority)
     assert job.id is not None
     return job.id
 
