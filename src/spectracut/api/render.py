@@ -5,7 +5,8 @@ POST takes the Edit's OTIO and an absolute .mp4 path on the capture PC. The rend
 across the free GPU cards that the picker reports, then concatenated beside that path. The preview
 proxy that a worker uploads to PUT .../preview goes through the proxy disk budget and free-disk
 floor (507 when a write would cross either). A worker runs media QA next to the final file and
-PUTs only its JSON report to .../qa. No raw footage or final render is stored on the dev server.
+PUTs only its JSON report to .../qa; the server adds review flags (music, personal info) from
+the edit's transcripts. No raw footage or final render is stored on the dev server.
 """
 
 from __future__ import annotations
@@ -17,10 +18,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlmodel import Session, col, select
 
 from spectracut.api.assets import _sync_chunks
+from spectracut.api.script import TextProviderDep
 from spectracut.api.workers import WorkerAuth
 from spectracut.db.models import Project, QAReport, Render, RenderCreate, RenderRead
 from spectracut.db.session import get_session
 from spectracut.ingest import proxy
+from spectracut.qa.review_flags import review_report
 from spectracut.render import registry, split
 from spectracut.render.graph import UnsupportedEdit
 
@@ -100,10 +103,20 @@ async def put_preview(
 
 
 @router.put("/{render_id}/qa", response_model=RenderRead, dependencies=WorkerAuth)
-def put_qa(project_id: int, render_id: int, body: QAReport, session: SessionDep) -> RenderRead:
-    """A worker uploads the media QA report of the final render; its verdict gates publishing."""
+def put_qa(
+    project_id: int,
+    render_id: int,
+    body: QAReport,
+    session: SessionDep,
+    provider: TextProviderDep,
+) -> RenderRead:
+    """A worker uploads the media QA report of the final render; its verdict gates publishing.
+
+    The server adds the review flags (music, personal info) from the edit's transcripts; they
+    are for the approval queue and never change the verdict.
+    """
     render = _render(session, project_id, render_id)
-    render.qa_report = body.model_dump_json()
+    render.qa_report = review_report(session, render, body, provider).model_dump_json()
     render.qa_status = "passed" if body.passed else "failed"
     session.add(render)
     session.commit()

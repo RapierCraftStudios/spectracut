@@ -197,3 +197,28 @@ def test_schema_rejects_bad_input(client: TestClient, youtube: FlakyYouTube) -> 
     assert client.post(url, json=http).status_code == 422
     pub = draft(client, pid, rid)
     assert approve(client, pub, "NOTHEX" * 10 + "abcd").status_code == 422
+
+
+def test_publication_lists_qa_flags_without_touching_the_payload_or_verdict(
+    client: TestClient, youtube: FlakyYouTube
+) -> None:
+    pid, rid = render(client)
+    pub = draft(client, pid, rid)
+    assert pub["qa_flags"] == []
+    report = {
+        "passed": True,
+        "music": [{"start": 5, "end": 65, "source": "caption", "action": "flag"}],
+        "flags": [
+            {"kind": "personal_info", "start": 3, "end": 4, "reason": "phone", "excerpt": "x"}
+        ],
+    }
+    put = client.put(f"/api/projects/{pid}/renders/{rid}/qa", json=report)
+    assert put.status_code == 200, put.text
+    assert put.json()["qa_status"] == "passed"
+    got = client.get(f"/api/publish/{pub['id']}").json()
+    assert [(f["kind"], f["start"]) for f in got["qa_flags"]] == [
+        ("personal_info", 3),
+        ("music", 5),
+    ]
+    assert got["payload_hash"] == pub["payload_hash"]
+    assert approve(client, got).status_code == 200  # flags advise; approval still goes through
