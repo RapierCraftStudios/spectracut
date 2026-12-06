@@ -4,6 +4,9 @@ Reelwright was folded into SpectraCut and its name retired. This note is the onl
 identifiers. Existing M1 databases keep working: the `REELWRIGHT_*` variables are still read as a fallback
 (`src/spectracut/db/legacy.py`), but deploys, units and paths now use the SpectraCut names.
 
+> SpectraCut is a RapierCraft project and is **not affiliated with ReelWright** (https://reelwright.ai), an unrelated
+> video production service that uses that name. The old name appears here only so existing installs can migrate.
+
 ## Dev server (systemd user units)
 
 ```sh
