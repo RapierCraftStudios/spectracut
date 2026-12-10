@@ -38,7 +38,12 @@ def run_pass(
         render_notes,
     )
     from spectracut.edit.timeline import FrameRate
-    from spectracut.qa.sound_design import check_repetition, check_sync, check_vacuums
+    from spectracut.qa.sound_design import (
+        check_hierarchy,
+        check_repetition,
+        check_sync,
+        check_vacuums,
+    )
 
     doc = json.loads(events_path.read_text())
     moments, fps, frames, unknown = moments_from_edit_events(doc, cut_index)
@@ -102,7 +107,7 @@ def run_pass(
     }
     sdir = out / "stems"
     sdir.mkdir(exist_ok=True)
-    checks = [check_sync(plan, stems), check_repetition(plan)]
+    checks = [check_sync(plan, stems), check_repetition(plan), check_hierarchy(plan)]
     if music is not None:
         result, bed = mix_pass(music, plan, style, stems=stems)
         checks.append(check_vacuums(plan, bed))

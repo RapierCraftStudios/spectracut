@@ -57,3 +57,21 @@ def test_identical_consecutive_cues_fail_repetition(edit_events_doc: dict[str, A
     )
     rep = plan.model_copy(update={"cues": plan.cues[:b] + (copy,) + plan.cues[b + 1 :]})
     assert check_repetition(rep).status == "fail"
+
+
+def test_a_finale_quieter_than_an_earlier_hit_fails_the_hierarchy() -> None:
+    from spectracut.audio.design import Moment
+    from spectracut.qa.sound_design import check_hierarchy
+
+    ms = [
+        Moment(frame=20, cls="impact", magnitude=0.8, importance="accent"),
+        Moment(frame=40, cls="impact", magnitude=1.0, importance="structural"),
+        Moment(frame=70, cls="impact", magnitude=1.0, importance="structural"),
+    ]
+    plan = design(ms, CYBER_GLITCH, rate=FPS_24, duration_frames=100, sample_rate=SR)
+    assert check_hierarchy(plan).status == "pass"
+    last = plan.cues[-1]
+    quiet = last.model_copy(update={"cue": last.cue.model_copy(update={"gain_db": -12.0})})
+    bad = plan.model_copy(update={"cues": (*plan.cues[:-1], quiet)})
+    check = check_hierarchy(bad)
+    assert check.status == "fail" and "finale" in check.detail

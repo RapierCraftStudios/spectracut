@@ -185,3 +185,54 @@ def check_repetition(plan: CuePlan) -> QACheck:
         limit=0.0,
         detail=", ".join(repeats) or "no identical consecutive cues",
     )
+
+
+HIT_ROLES = ("transient", "body", "sub")
+FINALE_TOLERANCE_DB = 0.5
+STRUCTURAL_MARGIN_DB = 1.0
+
+
+def hit_levels(plan: CuePlan) -> list[tuple[str, str, float]]:
+    """``(cue id, importance, designed dB)`` of each accent-or-stronger cue.
+
+    The level is the power sum of the cue's hit layers (transient, body, sub) from their
+    gains. Every procedural layer renders peak-normalised to the same level, so gains are
+    comparable across cues, where a measurement of summed noise layers swings by a dB or
+    more with seed and phase.
+    """
+    out: list[tuple[str, str, float]] = []
+    for dc in plan.cues:
+        if dc.moment.importance == "detail":
+            continue
+        power = sum(
+            10.0 ** ((dc.cue.gain_db + layer.gain_db) / 10.0)
+            for pl, layer in zip(dc.layers, dc.cue.layers, strict=True)
+            if pl.role in HIT_ROLES
+        )
+        if power > 0:
+            out.append((dc.cue.id, dc.moment.importance, 10.0 * math.log10(power)))
+    return out
+
+
+def check_hierarchy(plan: CuePlan) -> QACheck:
+    """The finale is the loudest hit, and every structural hit sits over the typical accent."""
+    rows = hit_levels(plan)
+    structural = [r for r in rows if r[1] == "structural"]
+    accents = sorted(r[2] for r in rows if r[1] == "accent")
+    problems = []
+    if structural:
+        finale = structural[-1]
+        top = max(r[2] for r in rows)
+        if finale[2] < top - FINALE_TOLERANCE_DB:
+            problems.append(f"finale {finale[0]} {finale[2]:.1f} dB under the loudest {top:.1f}")
+    if structural and accents:
+        typical = accents[len(accents) // 2]
+        for cid, _, lvl in structural:
+            if lvl < typical + STRUCTURAL_MARGIN_DB:
+                problems.append(f"{cid} {lvl:.1f} dB not over the typical accent {typical:.1f}")
+    return QACheck(
+        name="sound_hierarchy",
+        status="fail" if problems else "pass",
+        value=round(structural[-1][2], 2) if structural else None,
+        detail="; ".join(problems) or f"{len(structural)} structural hits over the accents",
+    )

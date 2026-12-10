@@ -272,11 +272,11 @@ def test_the_last_structural_hit_is_the_peak() -> None:
             if pl.role == "transient"
         )
 
-    from spectracut.audio.design import GAIN_ROTATION
+    from spectracut.audio.design import FIRST_DROP_SHARE
 
-    rotation = GAIN_ROTATION[1] - GAIN_ROTATION[0]
+    # structural hits do not rotate in level; the first drop gets a share of the boost
     assert transient_gain(120) - transient_gain(48) == pytest.approx(
-        CYBER_GLITCH.finale_boost_db + rotation, abs=1e-3
+        CYBER_GLITCH.finale_boost_db * (1 - FIRST_DROP_SHARE), abs=1e-3
     )
 
 
@@ -288,3 +288,22 @@ def test_claim_titles_land_harder_than_plain_titles() -> None:
     plain = moments_from_edit_events(doc(False))[0][0]
     claim = moments_from_edit_events(doc(True))[0][0]
     assert claim.magnitude >= 0.9 > plain.magnitude
+
+
+def test_a_claim_leads_its_cluster_over_a_plain_cut() -> None:
+    evs = [
+        {"frame": 40, "kind": "cut_in", "id": "S5"},
+        {"frame": 40, "kind": "text_on", "text": "Free. No signup.", "claims": True},
+    ]
+    ms = moments_from_edit_events({"fps": 24, "cuts": [{"frames": 96, "events": evs}]})[0]
+    assert [m.cls for m in ms] == ["text_on"] and ms[0].magnitude >= 0.9
+
+
+def test_a_glitch_into_a_hit_hands_over_its_weight() -> None:
+    ms = [
+        Moment(frame=70, cls="glitch", magnitude=1.0, importance="accent"),
+        Moment(frame=74, cls="impact", magnitude=0.6, importance="accent"),
+    ]
+    plan = design(ms, CYBER_GLITCH, rate=FPS_24, duration_frames=120, sample_rate=SR)
+    hit = _cue_at(plan, 74)
+    assert hit.moment.importance == "accent" and hit.moment.magnitude == 1.0

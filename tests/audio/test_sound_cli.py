@@ -63,6 +63,7 @@ def test_pass_writes_stems_master_plan_and_notes(
     assert {c["name"] for c in report["checks"]} == {
         "sound_sync",
         "sound_repetition",
+        "sound_hierarchy",
         "sound_vacuums",
     }
 

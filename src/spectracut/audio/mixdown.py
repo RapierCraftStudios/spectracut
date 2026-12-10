@@ -102,10 +102,14 @@ def apply_vacuums(music: Channels, plan: CuePlan) -> Channels:
             continue
         g = db_to_gain(-v.depth_db)
         if v.kind == "gap":
+            rel_end = min(n, _frame_sample(plan, v.hit_frame + v.release_frames))
             for ch in out:
                 for i in range(a, hit):
                     w = min(1.0, (i - a) / edge, (hit - i) / edge)
                     ch[i] *= 1.0 - (1.0 - g) * w
+                for i in range(hit, rel_end):  # the bed swells back in after the hit
+                    x = (i - hit) / max(1, rel_end - hit)
+                    ch[i] *= g + (1.0 - g) * x * x
         elif v.kind == "carve":
             for ci, ch in enumerate(out):
                 seg = list(music[ci][a:hit])
@@ -193,10 +197,19 @@ def duck_curve(
 
 
 def render_stems(plan: CuePlan, generator: SoundGenerator | None = None) -> dict[str, Channels]:
-    """Every cue rendered into its layers' stems (stereo, plan length)."""
+    """Every cue rendered into its layers' stems (stereo, plan length).
+
+    Tails of earlier cues are cut out of each vacuum (with a short fade), so the silence
+    before a hit stays silent; the hit's own lead swell still plays into it.
+    """
     gen = generator or ProceduralGenerator()
     n = _frame_sample(plan, plan.duration_frames)
     stems: dict[str, Channels] = {s: [_zeros(n), _zeros(n)] for s in STEMS}
+    edge = max(1, round(EDGE_S * plan.sample_rate))
+    holes = [
+        (v.start_frame, _frame_sample(plan, v.start_frame), _frame_sample(plan, v.hit_frame))
+        for v in plan.vacuums
+    ]
     for dc in plan.cues:
         for layer, meta in zip(dc.cue.layers, dc.layers, strict=True):
             audio = gen.generate(layer.sound, plan.sample_rate)
@@ -206,10 +219,16 @@ def render_stems(plan: CuePlan, generator: SoundGenerator | None = None) -> dict
             start = meta.start_sample
             dst = stems[meta.stem]
             m = min(len(audio[0]), n - start)
+            env = [g] * m
+            for vf, va, vb in holes:
+                if dc.moment.frame >= vf or start + m <= va:
+                    continue
+                for i in range(max(0, va - start - edge), min(m, vb - start)):
+                    env[i] *= max(0.0, (va - start - i) / edge) if i < va - start else 0.0
             for c in range(2):
                 buf, src = dst[c], audio[c]
                 for i in range(m):
-                    buf[start + i] += g * src[i]
+                    buf[start + i] += env[i] * src[i]
     return stems
 
 

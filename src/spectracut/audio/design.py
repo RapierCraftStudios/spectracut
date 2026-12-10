@@ -69,6 +69,11 @@ ANCHOR_EXTRA_FRAMES = 2
 FINALE_VACUUM_SCALE = 1.5
 ACCENT_VACUUM_CLASSES = frozenset({"impact", "text_on"})
 LANDING_CLASSES = frozenset({"impact", "logo", "cut", "text_on"})
+LEAD_IN_CLASSES = frozenset({"whip", "glitch", "ramp"})
+"""Gestures that move *into* a hit: a hit a few frames later takes their weight."""
+CLAIM_OUTRANKS = frozenset({"cut", "glitch", "move", "text_off"})
+FIRST_DROP_SHARE = 0.5
+"""The first drop gets this share of the style's finale boost: second only to the finale."""
 SECTION_GAIN_DB = {"intro": -4.0, "build": -2.0, "drop": 0.0, "breath": -4.0, "outro": -3.0}
 DUCK_SCALE = {"structural": 1.0, "accent": 0.6, "detail": 0.3}
 DUCKING_CLASSES = frozenset({"impact", "cut", "logo", "text_on", "ramp"})
@@ -193,6 +198,9 @@ def moments_from_edit_events(
         frame = cl[0][0]
         classes = {c for _, c, _ in cl}
         lead = next(c for c in _PRECEDENCE if c in classes)
+        claim = any(c == "text_on" and bool(e.get("claims")) for _, c, e in cl)
+        if claim and lead in CLAIM_OUTRANKS:
+            lead = "text_on"  # the claim is the payload; the cut under it is its carrier
         on_down = any(bool(e.get("on_downbeat")) for _, _, e in cl)
         on_beat = any(bool(e.get("on_beat")) for _, _, e in cl)
         mags = [float(e["amt"]) for _, c, e in cl if c == lead and "amt" in e]
@@ -366,9 +374,9 @@ def _one_anchor(moments: Sequence[Moment], style: SoundStyle) -> list[Moment]:
     """One picture beat gets one big sound, not two hits stuttering against each other.
 
     Of two accent-or-stronger moments a few frames apart, the weaker becomes a detail,
-    except a whip followed by a hit: the hit is where the move lands, so it takes the
-    whip's importance and magnitude, and the whip drops to an accent (its whoosh stays
-    as the pre-swell, its sub goes).
+    except a lead-in gesture (whip, glitch, ramp) followed by a hit: the hit is where the
+    move lands, so it takes the gesture's importance and magnitude, and the gesture drops
+    to an accent (its whoosh or stutter stays as the pre-swell, its sub goes).
     """
     out = sorted(moments, key=_order)
     window = style.min_gap_frames + ANCHOR_EXTRA_FRAMES
@@ -377,7 +385,7 @@ def _one_anchor(moments: Sequence[Moment], style: SoundStyle) -> list[Moment]:
         ma, mb = out[a], out[b]
         if ma.frame == mb.frame or mb.frame - ma.frame > window:
             continue
-        if ma.cls == "whip" and mb.cls in LANDING_CLASSES:
+        if ma.cls in LEAD_IN_CLASSES and mb.cls in LANDING_CLASSES:
             top = max(ma.importance, mb.importance, key=_rank)
             out[b] = mb.model_copy(
                 update={"importance": top, "magnitude": max(ma.magnitude, mb.magnitude)}
@@ -498,9 +506,15 @@ def design(
         else:
             base, variant = _seed(style.name, m.cls, salt), v
         pitch = PITCH_ROTATION[variant % len(PITCH_ROTATION)]
-        length = LENGTH_ROTATION[variant % len(LENGTH_ROTATION)]
-        vary_db = GAIN_ROTATION[variant % len(GAIN_ROTATION)]
-        finale_db = style.finale_boost_db if m.frame == last_struct else 0.0
+        # structural hits keep their designed size: only details and accents vary in level
+        steady = m.importance == "structural"
+        length = 1.0 if steady else LENGTH_ROTATION[variant % len(LENGTH_ROTATION)]
+        vary_db = 0.0 if steady else GAIN_ROTATION[variant % len(GAIN_ROTATION)]
+        finale_db = 0.0
+        if m.frame == last_struct:
+            finale_db = style.finale_boost_db
+        elif m.frame == first_drop:
+            finale_db = style.finale_boost_db * FIRST_DROP_SHARE
         section = music.section_at(m.frame / fps) if music else None
         role = section.role if section else "drop"
         sec_db = SECTION_GAIN_DB.get(role, 0.0)

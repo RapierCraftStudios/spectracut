@@ -10,7 +10,14 @@ from typing import Any
 
 import pytest
 
-from spectracut.audio.design import CuePlan, Duck, Moment, Vacuum, design, moments_from_edit_events
+from spectracut.audio.design import (
+    CuePlan,
+    Duck,
+    Moment,
+    Vacuum,
+    design,
+    moments_from_edit_events,
+)
 from spectracut.audio.mixdown import (
     apply_vacuums,
     duck_curve,
@@ -171,3 +178,35 @@ def test_structural_impact_peak_sits_well_over_the_music(
     music_rms = _rms(result.stems["music"][0], hit, hit + w)
     assert 20 * math.log10(fx_peak / music_rms) >= 8.0
     _ = Moment
+
+
+def test_a_gap_swells_back_in_over_its_release() -> None:
+    music = _noise(4.0)
+    v = Vacuum(hit_frame=48, start_frame=44, kind="gap", depth_db=40.0, release_frames=4)
+    out = apply_vacuums(music, _plan([v], []))
+    hit, f = 2 * SR, round(SR / 24)
+    assert _rms(out[0], hit, hit + f) < 0.3 * _rms(music[0], hit, hit + f)
+    assert _rms(out[0], hit + 5 * f, hit + 8 * f) == pytest.approx(
+        _rms(music[0], hit + 5 * f, hit + 8 * f), rel=1e-6
+    )
+
+
+def test_earlier_tails_are_cut_out_of_a_vacuum() -> None:
+    ms = [
+        Moment(frame=30, cls="impact", magnitude=1.0, importance="accent"),
+        Moment(frame=48, cls="impact", magnitude=1.0, importance="structural"),
+    ]
+    plan = design(ms, HYBRID_ACTION, rate=FPS_24, duration_frames=96, sample_rate=SR)
+    v = next(v for v in plan.vacuums if v.hit_frame == 48)
+    stems = render_stems(plan)
+    a = round(v.start_frame / 24 * SR) + 4
+    early = design(ms[:1], HYBRID_ACTION, rate=FPS_24, duration_frames=96, sample_rate=SR)
+    alone = render_stems(early)
+    # the f30 hit's tail rings into f33..f48 on its own, but not inside the f48 vacuum
+    lead_starts = min(
+        pl.start_sample for dc in plan.cues if dc.moment.frame == 48 for pl in dc.layers
+    )
+    b = min(round(48 / 24 * SR), lead_starts)
+    if b > a:
+        assert _rms(alone["impacts"][0], a, b) > 0
+        assert _rms(stems["impacts"][0], a, b) == 0.0

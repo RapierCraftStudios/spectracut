@@ -83,7 +83,7 @@ class VacuumRule(StrictModel):
     """Length of the vacuum, ending on the hit frame."""
     depth_db: float = Field(ge=0.0, le=80.0)
     release_frames: int = Field(default=0, ge=0, le=24)
-    """For ``lowpass``: frames after the hit before the filter is fully open again."""
+    """For ``lowpass`` and ``gap``: frames after the hit before the music is fully back."""
 
 
 class MusicProfile(StrictModel):
@@ -440,7 +440,7 @@ CYBER_GLITCH = SoundStyle(
         ),
     },
     vacuum={
-        "structural": VacuumRule(kind="gap", frames=4, depth_db=40.0),
+        "structural": VacuumRule(kind="gap", frames=4, depth_db=40.0, release_frames=2),
         "accent": VacuumRule(kind="gap", frames=1, depth_db=18.0),
     },
     duck_db=2.5,
