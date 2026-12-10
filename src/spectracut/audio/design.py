@@ -32,7 +32,7 @@ import math
 import zlib
 from collections.abc import Iterable, Mapping, Sequence
 from fractions import Fraction
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, JsonValue
 
@@ -167,13 +167,42 @@ def _importance(cls: EventClass, mag: float, on_down: bool, on_beat: bool) -> Im
     return "detail"
 
 
+FramePolicy = Literal["picture", "field"]
+
+
+def event_frame(ev: Mapping[str, Any], fps: Fraction, policy: FramePolicy = "picture") -> int:
+    """The frame an event is *seen* on.
+
+    ``picture``: the first frame at or after its time ``t``, which is where the renderer
+    shows it (the ``frame`` field of early EDIT-EVENTS files rounds down and can sit a frame
+    early); ``field``: the ``frame`` field as written. Either falls back to the other when
+    its input is missing.
+    """
+    if (policy == "picture" or "frame" not in ev) and ev.get("t") is not None:
+        return max(0, math.ceil(float(ev["t"]) * fps - 1e-9))
+    return int(ev["frame"])
+
+
+def frame_mismatches(doc: Mapping[str, Any], cut_index: int = -1) -> list[tuple[int, int]]:
+    """``(frame field, picture frame)`` for every event where the two disagree."""
+    fps = Fraction(str(doc.get("fps", 24))).limit_denominator(1001)
+    out = []
+    for ev in doc["cuts"][cut_index].get("events", []):
+        if "frame" in ev and ev.get("t") is not None:
+            pic = event_frame(ev, fps, "picture")
+            if pic != int(ev["frame"]):
+                out.append((int(ev["frame"]), pic))
+    return out
+
+
 def moments_from_edit_events(
-    doc: Mapping[str, Any], cut_index: int = -1
+    doc: Mapping[str, Any], cut_index: int = -1, *, frames: FramePolicy = "picture"
 ) -> tuple[list[Moment], Fraction, int, list[str]]:
     """Moments from a ``spectracut.edit-events/1`` document.
 
     Returns the moments, the frame rate, the cut's length in frames and the event kinds it
-    did not recognise (ignored, but reported so a new kind is noticed).
+    did not recognise (ignored, but reported so a new kind is noticed). Events are placed on
+    the frame they are seen on (:func:`event_frame`), so picture sync wins.
     """
     fps = Fraction(str(doc.get("fps", 24))).limit_denominator(1001)
     cut = doc["cuts"][cut_index]
@@ -185,7 +214,7 @@ def moments_from_edit_events(
         if cls is None:
             unknown.append(str(ev.get("kind")))
             continue
-        raw.append((int(ev["frame"]), cls, ev))
+        raw.append((event_frame(ev, fps, frames), cls, ev))
     raw.sort(key=lambda r: r[0])
     clusters: list[list[tuple[int, EventClass, Mapping[str, Any]]]] = []
     for item in raw:

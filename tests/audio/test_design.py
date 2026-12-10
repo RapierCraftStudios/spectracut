@@ -307,3 +307,16 @@ def test_a_glitch_into_a_hit_hands_over_its_weight() -> None:
     plan = design(ms, CYBER_GLITCH, rate=FPS_24, duration_frames=120, sample_rate=SR)
     hit = _cue_at(plan, 74)
     assert hit.moment.importance == "accent" and hit.moment.magnitude == 1.0
+
+
+def test_events_sit_on_the_frame_the_picture_shows_them() -> None:
+    from spectracut.audio.design import event_frame, frame_mismatches
+
+    ev = {"t": 2.21, "frame": 53, "kind": "cut_in", "id": "explode"}
+    doc = {"fps": 24, "cuts": [{"frames": 96, "events": [ev]}]}
+    assert event_frame(ev, Fraction(24)) == 54  # 2.21 s * 24 = 53.04: shown on frame 54
+    assert event_frame(ev, Fraction(24), "field") == 53
+    assert event_frame({"t": 0.5, "frame": 12}, Fraction(24)) == 12  # exact boundary
+    assert frame_mismatches(doc) == [(53, 54)]
+    assert moments_from_edit_events(doc)[0][0].frame == 54
+    assert moments_from_edit_events(doc, frames="field")[0][0].frame == 53

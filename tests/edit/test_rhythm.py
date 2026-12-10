@@ -151,7 +151,7 @@ def test_density_against_plan_and_vacuum_straddle() -> None:
     ]
     s = check_rhythm(sparse, mm, plan, duration_frames=384, vacuum_frames=15)
     assert any(x.kind == "density" for x in s)
-    assert any(x.kind == "vacuum" and x.frame == 200 for x in s)
+    assert any(x.kind == "vacuum" and x.frame == 190 for x in s)  # the cut inside it
 
 
 def test_notes_render_fixes_and_plan() -> None:
@@ -189,3 +189,16 @@ def test_density_ignores_time_under_a_title() -> None:
     assert not [x for x in s if x.kind == "density"]
     s_no_text = check_rhythm(cuts, mm, plan, duration_frames=384)
     assert [x for x in s_no_text if x.kind == "density"]
+
+
+def test_a_whip_inside_a_designed_vacuum_is_named_with_where_to_move_it() -> None:
+    mm = _map([0.0] * 8)
+    evs = [
+        PictureEvent(frame=568, kind="whip"),
+        PictureEvent(frame=575, kind="whip"),
+        PictureEvent(frame=578, kind="hit", structural=True),
+    ]
+    s = check_rhythm(evs, mm, plan_rhythm(mm, FPS), duration_frames=722, vacuums=[(572, 578)])
+    vac = [x for x in s if x.kind == "vacuum"]
+    assert [(x.frame, x.to_frame) for x in vac] == [(575, 571)]
+    assert "whip at f575" in vac[0].message and "6 f silence" in vac[0].message

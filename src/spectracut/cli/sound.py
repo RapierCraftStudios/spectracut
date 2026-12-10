@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import typer
 
@@ -23,9 +23,16 @@ def run_pass(
     cut_index: int = -1,
     title: str = "Sound engine: edit-rhythm suggestions",
     music_shareable: bool = True,
+    frames_from: str = "picture",
 ) -> dict[str, Any]:
     """Run the whole pass and write its files into ``out``; returns the report."""
-    from spectracut.audio.design import design, moments_from_edit_events, music_features, to_recipe
+    from spectracut.audio.design import (
+        design,
+        frame_mismatches,
+        moments_from_edit_events,
+        music_features,
+        to_recipe,
+    )
     from spectracut.audio.mixdown import fit_length, master, mix_pass, render_stems
     from spectracut.audio.render import read_wav, write_wav
     from spectracut.audio.style import classify_style, get_style
@@ -46,7 +53,11 @@ def run_pass(
     )
 
     doc = json.loads(events_path.read_text())
-    moments, fps, frames, unknown = moments_from_edit_events(doc, cut_index)
+    if frames_from not in ("picture", "field"):
+        raise typer.BadParameter("--frames must be picture or field")
+    policy: Literal["picture", "field"] = "picture" if frames_from == "picture" else "field"
+    moments, fps, frames, unknown = moments_from_edit_events(doc, cut_index, frames=policy)
+    mismatched = frame_mismatches(doc, cut_index)
     rate = FrameRate.of(fps)
     duration_s = float(rate.seconds(frames))
     sr = 48000
@@ -93,6 +104,8 @@ def run_pass(
         "dropped": len(plan.dropped),
         "vacuums": len(plan.vacuums),
         "unknown_event_kinds": unknown,
+        "frames_from": policy,
+        "frame_field_mismatches": len(mismatched),
         "first_drop_frame": plan.first_drop_frame,
         "music": None
         if music_path is None
@@ -159,7 +172,14 @@ def run_pass(
             )
         )
     vac = max((r.frames for r in style.vacuum.values()), default=0)
-    sugg = check_rhythm(pics, mmap, plan_r, duration_frames=frames, vacuum_frames=vac)
+    sugg = check_rhythm(
+        pics,
+        mmap,
+        plan_r,
+        duration_frames=frames,
+        vacuum_frames=vac,
+        vacuums=[(v.start_frame, v.hit_frame) for v in plan.vacuums],
+    )
     (out / "rhythm.json").write_text(json.dumps([s.model_dump() for s in sugg], indent=1))
     (out / "music_map.json").write_text(mmap.model_dump_json(indent=1))
     notes = render_notes(
@@ -214,6 +234,14 @@ def pass_cmd(
     private_music: Annotated[
         bool, typer.Option("--private-music", help="Mark the music as not shareable (rights).")
     ] = False,
+    frames_from: Annotated[
+        str,
+        typer.Option(
+            "--frames",
+            help="picture: first frame at or after each event's t (what the render shows); "
+            "field: the events' frame field.",
+        ),
+    ] = "picture",
 ) -> None:
     """Design, mix and master a sound pass from picture events and a music track."""
     report = run_pass(
@@ -225,6 +253,7 @@ def pass_cmd(
         brief=brief.read_text() if brief else "",
         cut_index=cut_index,
         music_shareable=not private_music,
+        frames_from=frames_from,
     )
     typer.echo(
         json.dumps(

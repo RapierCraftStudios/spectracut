@@ -367,6 +367,7 @@ def check_rhythm(
     *,
     duration_frames: int,
     vacuum_frames: int = 0,
+    vacuums: Sequence[tuple[int, int]] = (),
 ) -> list[Suggestion]:
     """Suggestions for the director, sorted by frame. Nothing is changed.
 
@@ -379,8 +380,9 @@ def check_rhythm(
     - **density** (consider): a section cutting faster or slower than its plan;
     - **snap_beat** (consider): an inner cut in a ``build`` (beat-anchored) section more
       than a frame off the nearest beat;
-    - **vacuum** (consider): with ``vacuum_frames``, a structural hit whose vacuum window
-      contains another cut, so the silence would straddle it.
+    - **vacuum** (consider): a cut, hit or whip inside the silence before a hit, either
+      the designed ``vacuums`` (``(start_frame, hit_frame)``, preferred) or, without them,
+      ``vacuum_frames`` before each structural hit.
     """
     fps = plan.fps
     evs = sorted(events, key=lambda e: e.frame)
@@ -538,25 +540,27 @@ def check_rhythm(
                             )
                         )
 
-    if vacuum_frames > 0:
-        for e in cut_like:
-            if not e.structural:
-                continue
-            inside = [c for c in cut_frames if e.frame - vacuum_frames <= c < e.frame]
-            if inside:
-                out.append(
-                    Suggestion(
-                        kind="vacuum",
-                        frame=e.frame,
-                        to_frame=None,
-                        severity="consider",
-                        message=(
-                            f"the {vacuum_frames} f vacuum before the hit at f{e.frame} would "
-                            f"straddle the cut at f{inside[-1]}; hold that shot or accept a "
-                            "shorter vacuum."
-                        ),
-                    )
+    windows = list(vacuums) or [
+        (e.frame - vacuum_frames, e.frame) for e in cut_like if e.structural and vacuum_frames > 0
+    ]
+    for start, hit in windows:
+        inside = [e for e in evs if e.kind in ("cut", "hit", "whip") and start <= e.frame < hit]
+        if inside:
+            e = inside[-1]
+            what = {"hit": "hit", "whip": "whip"}.get(e.kind, "cut")
+            out.append(
+                Suggestion(
+                    kind="vacuum",
+                    frame=e.frame,
+                    to_frame=start - 1,
+                    severity="consider",
+                    message=(
+                        f"the {what} at f{e.frame} sits inside the {hit - start} f silence "
+                        f"before the hit at f{hit}, so its sound is dropped; if it should be "
+                        f"heard, move it to f{start - 1} or earlier, or cut it."
+                    ),
                 )
+            )
     return sorted(out, key=lambda s: (s.frame, s.kind))
 
 
