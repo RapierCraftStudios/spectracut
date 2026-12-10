@@ -35,6 +35,12 @@ layer can be anchored on its peak (:func:`peak_offset_seconds`):
 - ``glitch_crush``: ``freq`` (default 1200), ``hold`` (sample-hold factor, default 12);
   a sample-held, bit-crushed noise and tone blip.
 - ``tape_stop``: ``freq`` (default 220); a tone and noise whose pitch falls to zero.
+
+Tactile and foley kinds (:mod:`spectracut.audio.procedural.foley`; ``size``, ``hardness``,
+``damping``, ``release_gap_ms``), peaking at onset unless noted: ``tap_glass``,
+``key_mech``, ``key_laptop``, ``trackpad_click``, ``button_press``, ``switch_toggle``,
+``latch_metal``, ``device_set_down``, ``ui_confirm``, ``card_flip`` (peaks at ``snap_ms``),
+``paper_flick`` (peaks at ``attack_ms``) and ``cloth_swish`` (peaks at ``peak_frac``).
 """
 
 from __future__ import annotations
@@ -45,6 +51,7 @@ import random
 from array import array
 from collections.abc import Callable, Sequence
 
+from spectracut.audio.procedural.foley import FOLEY_KINDS, peak_offset
 from spectracut.audio.recipe import SoundSpec
 
 Channels = list[array[float]]
@@ -287,6 +294,7 @@ _KINDS: dict[str, Callable[[SoundSpec, int, int, random.Random], Signal]] = {
     "glitch_crush": _glitch_crush,
     "tape_stop": _tape_stop,
 }
+_KINDS.update(FOLEY_KINDS)
 PROCEDURAL_KINDS: frozenset[str] = frozenset(_KINDS)
 
 
@@ -298,6 +306,9 @@ def peak_offset_seconds(spec: SoundSpec) -> float:
     (impacts, clicks, stutters) peaks at its onset.
     """
     duration = spec.duration_seconds
+    foley = peak_offset(spec)
+    if foley is not None:
+        return foley
     if spec.kind == "riser":
         return _num(spec, "peak_s", max(duration - DEFAULT_TAIL_S, duration / 2))
     if spec.kind == "reverse_swell":
