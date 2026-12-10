@@ -320,3 +320,25 @@ def test_events_sit_on_the_frame_the_picture_shows_them() -> None:
     assert frame_mismatches(doc) == [(53, 54)]
     assert moments_from_edit_events(doc)[0][0].frame == 54
     assert moments_from_edit_events(doc, frames="field")[0][0].frame == 53
+
+
+def test_tape_variants_change_the_sound_but_not_its_length() -> None:
+    from spectracut.audio.cues import PROCEDURAL
+
+    gen = ProceduralGenerator()
+    base = SoundSpec(kind="glitch_crush", duration_seconds=0.2, seed=4, provenance=PROCEDURAL)
+    taped = base.model_copy(update={"params": {"tape": 1.22}})
+    a, b = gen.generate(base, SR), gen.generate(taped, SR)
+    assert len(a[0]) == len(b[0])
+    assert list(a[0]) != list(b[0])
+
+
+def test_diversified_passes_have_no_near_duplicate_hits(edit_events_doc: dict[str, Any]) -> None:
+    from spectracut.qa.hit_variety import check_hit_variety, diversify_hits
+
+    gen = ProceduralGenerator()
+    plan, _ = _plan(edit_events_doc)
+    varied, changes = diversify_hits(plan, gen)
+    check = check_hit_variety(varied, gen)
+    assert "near-duplicate" not in check.detail, check.detail
+    assert [c.layers for c in varied.cues] == [c.layers for c in plan.cues]  # nothing moved

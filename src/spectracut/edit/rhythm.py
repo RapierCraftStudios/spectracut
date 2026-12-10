@@ -39,7 +39,14 @@ SectionRole = Literal["intro", "build", "drop", "breath", "outro"]
 Anchor = Literal["downbeat", "beat", "action"]
 Trend = Literal["accelerate", "decelerate", "steady"]
 SuggestionKind = Literal[
-    "snap_downbeat", "add_hit", "hold_text", "vary_lengths", "density", "vacuum", "snap_beat"
+    "snap_downbeat",
+    "add_hit",
+    "hold_text",
+    "vary_lengths",
+    "density",
+    "vacuum",
+    "snap_beat",
+    "offbeat_run",
 ]
 
 LOW_DB = 9.0

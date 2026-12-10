@@ -199,32 +199,96 @@ def fingerprint_cues(plan: CuePlan, generator: SoundGenerator) -> list[CueFinger
     the first of them at their designed offsets and summed in a private buffer, so the
     fingerprint never hears a neighbouring cue or the music.
     """
-    sr = plan.sample_rate
-    length = round(HIT_LENGTH_S * sr)
     out: list[CueFingerprint] = []
     for dc in plan.cues:
-        if dc.moment.importance == "detail":
-            continue
-        picked = _hit_layers(dc)
-        if not picked:
-            continue
-        origin = min(dc.layers[i].start_sample for i in picked)
-        buf = [[0.0] * length, [0.0] * length]
-        for i in picked:
-            layer, meta = dc.cue.layers[i], dc.layers[i]
-            audio: Channels = generator.generate(layer.sound, sr)
-            if len(audio) == 1:
-                audio = [audio[0], audio[0]]
-            g = db_to_gain(layer.gain_db)
-            off = meta.start_sample - origin
-            for c in range(2):
-                for k in range(min(len(audio[c]), length - off)):
-                    if off + k >= 0:
-                        buf[c][off + k] += g * audio[c][k]
-        out.append(
-            CueFingerprint(dc.cue.id, _cue_time(plan, dc), hit_fingerprint(buf, sr, 0, length))
-        )
+        vec = _cue_vector(dc, generator, plan.sample_rate)
+        if vec is not None:
+            out.append(CueFingerprint(dc.cue.id, _cue_time(plan, dc), vec))
     return out
+
+
+def _cue_vector(dc: DesignedCue, generator: SoundGenerator, sr: int) -> Fingerprint | None:
+    if dc.moment.importance == "detail":
+        return None
+    picked = _hit_layers(dc)
+    if not picked:
+        return None
+    length = round(HIT_LENGTH_S * sr)
+    origin = min(dc.layers[i].start_sample for i in picked)
+    buf = [[0.0] * length, [0.0] * length]
+    for i in picked:
+        layer, meta = dc.cue.layers[i], dc.layers[i]
+        audio: Channels = generator.generate(layer.sound, sr)
+        if len(audio) == 1:
+            audio = [audio[0], audio[0]]
+        g = db_to_gain(layer.gain_db)
+        off = meta.start_sample - origin
+        for c in range(2):
+            for k in range(min(len(audio[c]), length - off)):
+                if off + k >= 0:
+                    buf[c][off + k] += g * audio[c][k]
+    return hit_fingerprint(buf, sr, 0, length)
+
+
+DIVERSIFY_TAPES = (1.0, 0.72, 0.84, 1.19, 1.41)
+"""Tape-speed alternatives :func:`diversify_hits` tries (about -6 to +6 semitones)."""
+
+
+def _retaped(dc: DesignedCue, tape: float, salt: int) -> DesignedCue:
+    """``dc`` with its onset-anchored procedural hit layers re-taped and re-seeded.
+
+    Peak-anchored layers (whose sync point depends on their shape) and library samples
+    are left alone, so nothing moves off its frame.
+    """
+    layers = list(dc.cue.layers)
+    for i in _hit_layers(dc):
+        spec = layers[i].sound
+        if dc.layers[i].anchor != "onset" or spec.provenance.source == "library":
+            continue
+        params = {k: v for k, v in spec.params.items() if k != "tape"}
+        if tape != 1.0:
+            params["tape"] = tape
+        sound = spec.model_copy(update={"params": params, "seed": spec.seed + 104729 * salt})
+        layers[i] = layers[i].model_copy(update={"sound": sound})
+    cue = dc.cue.model_copy(update={"layers": tuple(layers)})
+    return dc.model_copy(update={"cue": cue})
+
+
+def diversify_hits(
+    plan: CuePlan,
+    generator: SoundGenerator,
+    window_s: float = WINDOW_S,
+    min_distance: float = MIN_DISTANCE,
+    tapes: Sequence[float] = DIVERSIFY_TAPES,
+) -> tuple[CuePlan, list[str]]:
+    """``plan`` with near-duplicate hits replaced by their most different variant.
+
+    Cues are walked in time order; a hit closer than ``min_distance`` to anything placed in
+    the last ``window_s`` is re-rendered at each tape speed in ``tapes`` (with a fresh seed)
+    and the variant farthest from the recent hits wins (:func:`choose_varied`: greedy,
+    which in practice beats round-robin). Returns the new plan and one line per change.
+    """
+    sr = plan.sample_rate
+    cues = list(plan.cues)
+    recent: list[tuple[float, Fingerprint]] = []
+    changes: list[str] = []
+    for idx, dc in enumerate(cues):
+        vec = _cue_vector(dc, generator, sr)
+        if vec is None:
+            continue
+        t = _cue_time(plan, dc)
+        near = [fp for rt, fp in recent if 0.0 <= t - rt <= window_s]
+        if near and min(fingerprint_distance(vec, fp) for fp in near) < min_distance:
+            options = [_retaped(dc, tape, salt + 1) for salt, tape in enumerate(tapes)]
+            prints = [_cue_vector(o, generator, sr) for o in options]
+            usable = [(o, p) for o, p in zip(options, prints, strict=True) if p is not None]
+            best = choose_varied([p for _, p in usable], recent, t, window_s)
+            chosen, vec = usable[best]
+            cues[idx] = chosen
+            score = min(fingerprint_distance(vec, fp) for fp in near)
+            changes.append(f"{dc.cue.id}: re-taped for variety (nearest now {score:.2f})")
+        recent.append((t, vec))
+    return plan.model_copy(update={"cues": tuple(cues)}), changes
 
 
 def _is_swell(spec: SoundSpec) -> bool:

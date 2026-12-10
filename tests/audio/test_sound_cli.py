@@ -64,6 +64,7 @@ def test_pass_writes_stems_master_plan_and_notes(
         "sound_sync",
         "sound_repetition",
         "sound_hierarchy",
+        "hit_variety",
         "sound_vacuums",
     }
 

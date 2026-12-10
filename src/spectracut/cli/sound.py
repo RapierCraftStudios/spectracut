@@ -29,6 +29,7 @@ def run_pass(
     frames_from: str = "picture",
 ) -> dict[str, Any]:
     """Run the whole pass and write its files into ``out``; returns the report."""
+    from spectracut.audio.beat_lock import offbeat_runs
     from spectracut.audio.design import (
         design,
         frame_mismatches,
@@ -37,10 +38,12 @@ def run_pass(
         to_recipe,
     )
     from spectracut.audio.mixdown import fit_length, master, mix_pass, render_stems
+    from spectracut.audio.procedural import ProceduralGenerator
     from spectracut.audio.render import read_wav, write_wav
     from spectracut.audio.style import classify_style, get_style
     from spectracut.edit.rhythm import (
         PictureEvent,
+        Suggestion,
         bar_energy_db,
         check_rhythm,
         music_map_from_edit_events,
@@ -48,6 +51,7 @@ def run_pass(
         render_notes,
     )
     from spectracut.edit.timeline import FrameRate
+    from spectracut.qa.hit_variety import check_hit_variety, diversify_hits
     from spectracut.qa.sound_design import (
         check_hierarchy,
         check_repetition,
@@ -94,6 +98,7 @@ def run_pass(
         sample_rate=sr,
         salt=events_path.stem,
     )
+    plan, variety_changes = diversify_hits(plan, ProceduralGenerator())
     out.mkdir(parents=True, exist_ok=True)
     (out / "cueplan.json").write_text(plan.model_dump_json(indent=1))
     (out / "recipe.json").write_text(to_recipe(plan, "sound-pass").model_dump_json(indent=1))
@@ -104,6 +109,7 @@ def run_pass(
         "ranking": [r.model_dump() for r in ranking],
         "moments": len(moments),
         "cues": len(plan.cues),
+        "variety_changes": variety_changes,
         "dropped": len(plan.dropped),
         "vacuums": len(plan.vacuums),
         "unknown_event_kinds": unknown,
@@ -123,7 +129,12 @@ def run_pass(
     }
     sdir = out / "stems"
     sdir.mkdir(exist_ok=True)
-    checks = [check_sync(plan, stems), check_repetition(plan), check_hierarchy(plan)]
+    checks = [
+        check_sync(plan, stems),
+        check_repetition(plan),
+        check_hierarchy(plan),
+        check_hit_variety(plan, ProceduralGenerator()),
+    ]
     if music is not None:
         result, bed = mix_pass(music, plan, style, stems=stems)
         checks.append(check_vacuums(plan, bed))
@@ -183,6 +194,25 @@ def run_pass(
         vacuum_frames=vac,
         vacuums=[(v.start_frame, v.hit_frame) for v in plan.vacuums],
     )
+    for kind in ("whip", "cut"):
+        frames_of = [m.frame for m in moments if m.cls == kind]
+        for run in offbeat_runs(frames_of, mmap, fps):
+            late = "late" if run.mean_offset_frames > 0 else "early"
+            sugg.append(
+                Suggestion(
+                    kind="offbeat_run",
+                    frame=run.frames[0],
+                    to_frame=run.suggested_frames[0],
+                    severity="consider",
+                    message=(
+                        f"{len(run.frames)} {kind}s every {run.interval_frames:.1f} f "
+                        f"(f{', f'.join(map(str, run.frames))}) sit "
+                        f"{abs(run.mean_offset_frames):.1f} f {late} of the beat; lock them to "
+                        f"f{', f'.join(map(str, run.suggested_frames))}, or break the run."
+                    ),
+                )
+            )
+    sugg.sort(key=lambda s: (s.frame, s.kind))
     (out / "rhythm.json").write_text(json.dumps([s.model_dump() for s in sugg], indent=1))
     (out / "music_map.json").write_text(mmap.model_dump_json(indent=1))
     notes = render_notes(

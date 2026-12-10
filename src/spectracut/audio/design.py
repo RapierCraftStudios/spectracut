@@ -61,6 +61,8 @@ ACCENT_SCALE = 0.6
 """Magnitude of the secondary accents of a cluster, relative to their event."""
 PITCH_ROTATION = (1.0, 0.93, 1.07, 0.96, 1.04, 0.9, 1.1)
 LENGTH_ROTATION = (1.0, 0.86, 1.12, 0.93, 1.06)
+TAPE_ROTATION = (1.0, 0.8, 1.22, 0.9, 1.12, 0.72, 1.35)
+"""Tape-speed variants (about ±2-5 semitones): seeds alone leave noise hits near-identical."""
 GAIN_ROTATION = (0.0, -1.5, 0.8, -2.5, -0.6)
 """Consecutive moments of a class rotate pitch, length and level, so runs never repeat."""
 INTRO_MAGNITUDE = 0.7
@@ -477,13 +479,17 @@ def _order(m: Moment) -> tuple[int, int, str]:
     return (m.frame, -_rank(m.importance), m.cls)
 
 
-def _scaled_params(rule: LayerRule, pitch: float) -> dict[str, JsonValue]:
+def _scaled_params(rule: LayerRule, pitch: float, tape: float = 1.0) -> dict[str, JsonValue]:
     params: dict[str, JsonValue] = dict(rule.params)
     for k in ("freq", "cutoff_hz"):
         v = params.get(k)
         if isinstance(v, int | float) and not isinstance(v, bool):
             params[k] = round(float(v) * pitch, 4)
     params.setdefault("level", 0.5)
+    # a tape variant moves pitch, filters and envelope together for any procedural kind;
+    # only onset-anchored layers get it, so no peak moves off its frame
+    if tape != 1.0 and rule.anchor == "onset" and rule.kind != "library":
+        params["tape"] = tape
     return params
 
 
@@ -535,6 +541,7 @@ def design(
         else:
             base, variant = _seed(style.name, m.cls, salt), v
         pitch = PITCH_ROTATION[variant % len(PITCH_ROTATION)]
+        tape = TAPE_ROTATION[variant % len(TAPE_ROTATION)]
         # structural hits keep their designed size: only details and accents vary in level
         steady = m.importance == "structural"
         length = 1.0 if steady else LENGTH_ROTATION[variant % len(LENGTH_ROTATION)]
@@ -556,7 +563,7 @@ def design(
             spec = SoundSpec(
                 kind=rule.kind,
                 duration_seconds=round(seconds, 6),
-                params=_scaled_params(rule, pitch),
+                params=_scaled_params(rule, pitch, tape),
                 seed=base + 7919 * variant + i,
                 provenance=PROCEDURAL,
             )

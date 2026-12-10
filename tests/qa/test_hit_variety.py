@@ -54,7 +54,7 @@ def _cue(
 ) -> DesignedCue:
     start = round(frame / 24 * SR)
     return DesignedCue(
-        moment=Moment(frame=frame, cls="impact", importance=importance),  # type: ignore[arg-type]
+        moment=Moment(frame=frame, cls="impact", importance=importance),
         cue=Cue(
             id=name,
             bus="fx",
@@ -264,7 +264,7 @@ def test_lead_and_air_layers_are_not_part_of_the_hit() -> None:
 
 @pytest.mark.parametrize("style", sorted(BUILTIN_STYLES))
 def test_the_engines_own_plans_never_reuse_a_sound_inside_the_window(style: str) -> None:
-    from conftest import _edit_events  # tests/audio/conftest.py
+    from conftest import _edit_events  # type: ignore[import-not-found]  # tests/audio
 
     doc = _edit_events()
     moments, _, frames, _ = moments_from_edit_events(doc)

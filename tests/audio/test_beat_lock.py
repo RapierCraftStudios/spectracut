@@ -86,7 +86,7 @@ def test_trim_to_grid_ends_the_tail_on_a_beat() -> None:
 
 
 def _m(frame: int, cls: str, importance: str = "detail") -> Moment:
-    return Moment(frame=frame, cls=cls, importance=importance)  # type: ignore[arg-type]
+    return Moment(frame=frame, cls=cls, importance=importance)
 
 
 def test_lock_moves_only_detail_glitch_and_ui_within_a_frame() -> None:

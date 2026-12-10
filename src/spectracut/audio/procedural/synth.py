@@ -343,7 +343,13 @@ class ProceduralGenerator:
             raise ValueError(f"ProceduralGenerator cannot make sound kind {spec.kind!r}")
         n = spec.samples(sample_rate)
         rng = random.Random(f"{spec.kind}:{spec.seed}")
-        mono = normalise_peak(make(spec, n, sample_rate, rng), _num(spec, "level", 0.5))
+        # ``tape``: render as if at a different rate, so pitch, filters and envelope all move
+        # together (a tape-speed variant); the length in samples is unchanged.
+        tape = _num(spec, "tape", 1.0)
+        if not 0.25 <= tape <= 4.0:
+            raise ValueError("sound param 'tape' must be within 0.25..4")
+        rate = sample_rate if tape == 1.0 else max(1000, round(sample_rate / tape))
+        mono = normalise_peak(make(spec, n, rate, rng), _num(spec, "level", 0.5))
         return [mono] if spec.channels == 1 else [mono, array("f", mono)]
 
 
