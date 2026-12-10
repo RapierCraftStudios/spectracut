@@ -74,6 +74,8 @@ ACCENT_VACUUM_GUARD_S = 0.5
 """No accent vacuum this soon after a structural hit: a gap there eats the drop's energy."""
 ANCHOR_EXTRA_FRAMES = 2
 FINALE_VACUUM_SCALE = 1.5
+FIRST_DROP_VACUUM_SCALE = 1.25
+"""The first drop's silence is longer than the other hits' but shorter than the finale's."""
 ACCENT_VACUUM_CLASSES = frozenset({"impact", "text_on"})
 LANDING_CLASSES = frozenset({"impact", "logo", "cut", "text_on"})
 LEAD_IN_CLASSES = frozenset({"whip", "glitch", "ramp"})
@@ -409,6 +411,30 @@ def _restrain_intro(moments: Sequence[Moment], first_drop: int | None) -> list[M
     ]
 
 
+WHIP_RUN_S = 0.75
+"""A whip this soon after the previous whip is a detail: a run of full
+whooshes every half second reads as a machine gun (and the variety check cannot separate
+noise whooshes that close)."""
+
+
+def _thin_whip_runs(moments: Sequence[Moment], fps: float) -> list[Moment]:
+    """In a run of quick whips (each within :data:`WHIP_RUN_S` of the one before) the first
+    keeps its weight and the rest become details."""
+    out: list[Moment] = []
+    last = -(10**9)
+    gap = WHIP_RUN_S * fps
+    for m in sorted(moments, key=lambda k: k.frame):
+        if m.cls == "whip" and m.importance == "accent":
+            if m.frame - last < gap:
+                m = m.model_copy(
+                    update={"importance": "detail", "magnitude": round(m.magnitude * 0.6, 4)}
+                )
+        if m.cls == "whip":
+            last = m.frame
+        out.append(m)
+    return out
+
+
 def _one_anchor(moments: Sequence[Moment], style: SoundStyle) -> list[Moment]:
     """One picture beat gets one big sound, not two hits stuttering against each other.
 
@@ -444,10 +470,11 @@ def _plan_vacuums(
     style: SoundStyle,
     last_struct: int | None,
     guard_frames: int = 0,
+    first_drop: int | None = None,
 ) -> list[Vacuum]:
     """The style's vacuum before each structural hit, and before titles and impacts that are
-    accents (not within ``guard_frames`` after a structural hit); the last structural hit
-    (the finale) gets a longer one."""
+    accents (not within ``guard_frames`` after a structural hit); the first drop and the
+    last structural hit (the finale) get longer ones."""
     out: list[Vacuum] = []
     prev = -(10**9)
     prev_struct = -(10**9)
@@ -464,6 +491,8 @@ def _plan_vacuums(
             frames = rule.frames
             if m.frame == last_struct:
                 frames = math.ceil(frames * FINALE_VACUUM_SCALE)
+            elif m.frame == first_drop:
+                frames = math.ceil(frames * FIRST_DROP_VACUUM_SCALE)
             start = max(0, m.frame - frames, prev + 2)
             if start < m.frame and (not out or out[-1].hit_frame != m.frame):
                 out.append(
@@ -533,10 +562,11 @@ def design(
     if style.restrain_intro:
         kept = _restrain_intro(kept, first_drop)
     kept = _one_anchor(kept, style)
+    kept = _thin_whip_runs(kept, fps)
     kept, more = thin(kept, style, fps)
     last_struct = max((m.frame for m in kept if m.importance == "structural"), default=None)
     guard = math.ceil(ACCENT_VACUUM_GUARD_S * float(fps))
-    vacuums = _plan_vacuums(kept, style, last_struct, guard)
+    vacuums = _plan_vacuums(kept, style, last_struct, guard, first_drop)
     kept, cleared = _clear_vacuums(kept, vacuums)
     dropped = sorted([*dropped, *more, *cleared], key=_order)
     total = round(rate.seconds(duration_frames) * sample_rate)

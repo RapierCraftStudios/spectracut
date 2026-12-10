@@ -149,7 +149,8 @@ def test_two_styles_give_different_families_and_timing(edit_events_doc: dict[str
     kinds_a = {layer.sound.kind for dc in a.cues for layer in dc.cue.layers}
     kinds_b = {layer.sound.kind for dc in b.cues for layer in dc.cue.layers}
     assert kinds_a != kinds_b
-    assert len(b.cues) < len(a.cues)  # minimal is sparser
+    # minimal is sparser
+    assert sum(len(c.layers) for c in b.cues) < sum(len(c.layers) for c in a.cues)
     assert {v.kind for v in a.vacuums} != {v.kind for v in b.vacuums}
 
 
@@ -167,7 +168,7 @@ def test_density_thins_detail_moments_near_stronger_ones() -> None:
 def test_vacuums_and_ducks_follow_the_style(edit_events_doc: dict[str, Any]) -> None:
     plan, _ = _plan(edit_events_doc, HYBRID_ACTION)
     drop = next(v for v in plan.vacuums if v.hit_frame == 48)
-    assert drop.kind == "lowpass" and drop.start_frame == 48 - 15 and drop.release_frames == 3
+    assert drop.kind == "lowpass" and drop.start_frame == 48 - 19 and drop.release_frames == 3
     duck = next(d for d in plan.ducks if d.frame == 48)
     assert duck.depth_db == HYBRID_ACTION.duck_db
 
@@ -361,3 +362,14 @@ def test_no_accent_vacuum_right_after_a_structural_hit() -> None:
     late = Moment(frame=80, cls="text_on", importance="accent", magnitude=0.9)
     vac = _plan_vacuums([hit, early, late], style, 53, guard_frames=12)
     assert [v.hit_frame for v in vac] == [53, 80]
+
+
+def test_a_quick_whip_run_keeps_its_first_whip_and_thins_the_rest() -> None:
+    from spectracut.audio.design import _thin_whip_runs
+
+    whips = [
+        Moment(frame=f, cls="whip", importance="accent", magnitude=0.8)
+        for f in (485, 497, 512, 549)
+    ]
+    out = _thin_whip_runs(whips, 24.0)
+    assert [m.importance for m in out] == ["accent", "detail", "detail", "accent"]
