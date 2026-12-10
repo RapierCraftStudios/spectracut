@@ -1,0 +1,30 @@
+[
+ {
+  "id": "screens-v3",
+  "title": "Console screen captures v3 (device screen textures)",
+  "kind": "source (real UI, fictional data)",
+  "what": "The live baton web console (tokenbaton-live f349a77) on a test instance with six fictional Claude sessions, fake accounts and 30 days of synthetic usage. Native",
+  "machine": "Arch (test instance :7476) + Legion Playwright Chromium",
+  "added": "2026-12-10 23:58",
+  "look": "Real UI only. Session tiles and tabs, Waiting inbox, copilot with trackers and a decision card, a sketch, usage & spend, phone layout. No real names, hosts, ema",
+  "files": [
+   "mbp_tiles.png",
+   "mbp_cop.png",
+   "mbp_sketch.png"
+  ]
+ },
+ {
+  "id": "stills-v1",
+  "title": "Device stills v1 (Blender Cycles)",
+  "kind": "draft (Blender Cycles)",
+  "what": "Four devices on a walnut desk: Studio Display, MacBook Pro 16, iPad Pro 13, iPhone 17 Pro. 2560x1440, Cycles 192 samples + OIDN, AgX.",
+  "machine": "Legion, RTX 3070, Blender 4.5.15 (OptiX)",
+  "added": "2026-12-11 00:16",
+  "look": "First full-quality pass: wide hero, three-quarter angles, macros with shallow depth of field and the panel subpixel grid. Judge the lighting mood, device realis",
+  "files": [
+   "v1_hero_wide.jpg",
+   "v1_iphone_hero.jpg",
+   "v1_macro_card.jpg"
+  ]
+ }
+]
