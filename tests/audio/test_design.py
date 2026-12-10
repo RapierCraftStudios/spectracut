@@ -342,3 +342,22 @@ def test_diversified_passes_have_no_near_duplicate_hits(edit_events_doc: dict[st
     check = check_hit_variety(varied, gen)
     assert "near-duplicate" not in check.detail, check.detail
     assert [c.layers for c in varied.cues] == [c.layers for c in plan.cues]  # nothing moved
+
+
+def test_a_downbeat_cut_is_a_structural_mark_however_small_its_gesture() -> None:
+    ev = {"t": 10.667, "frame": 256, "kind": "whip", "amt": 0.6, "on_downbeat": True}
+    doc = {"fps": 24, "cuts": [{"frames": 400, "events": [ev]}]}
+    (m,) = moments_from_edit_events(doc)[0]
+    assert m.importance == "structural" and m.magnitude >= 0.9
+
+
+def test_no_accent_vacuum_right_after_a_structural_hit() -> None:
+    from spectracut.audio.design import _plan_vacuums
+    from spectracut.audio.style import get_style
+
+    style = get_style("cyber-glitch")
+    hit = Moment(frame=53, cls="impact", importance="structural", magnitude=1.0)
+    early = Moment(frame=59, cls="text_on", importance="accent", magnitude=0.9)
+    late = Moment(frame=80, cls="text_on", importance="accent", magnitude=0.9)
+    vac = _plan_vacuums([hit, early, late], style, 53, guard_frames=12)
+    assert [v.hit_frame for v in vac] == [53, 80]

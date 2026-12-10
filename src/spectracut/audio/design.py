@@ -67,6 +67,11 @@ GAIN_ROTATION = (0.0, -1.5, 0.8, -2.5, -0.6)
 """Consecutive moments of a class rotate pitch, length and level, so runs never repeat."""
 INTRO_MAGNITUDE = 0.7
 CLAIM_MAGNITUDE = 0.9
+STRUCTURAL_MAGNITUDE = 0.9
+"""Floor for a structural moment (a downbeat cut or whip): its event ``amt`` describes the
+picture gesture, but as a section mark it must out-sell the accents around it."""
+ACCENT_VACUUM_GUARD_S = 0.5
+"""No accent vacuum this soon after a structural hit: a gap there eats the drop's energy."""
 ANCHOR_EXTRA_FRAMES = 2
 FINALE_VACUUM_SCALE = 1.5
 ACCENT_VACUUM_CLASSES = frozenset({"impact", "text_on"})
@@ -241,6 +246,9 @@ def moments_from_edit_events(
             mag = min(1.0, mag + 0.2)
         if lead == "text_on" and any(bool(e.get("claims")) for _, _, e in cl):
             mag = max(mag, CLAIM_MAGNITUDE)  # a claim is the ad's payload: sell it
+        importance = _importance(lead, mag, on_down, on_beat)
+        if importance == "structural":
+            mag = max(mag, STRUCTURAL_MAGNITUDE)
         lead_ev = next(e for _, c, e in cl if c == lead)
         texts = [str(e["text"]) for _, c, e in cl if c in ("text_on", "text_off") and e.get("text")]
         dur = max((float(e.get("dur_s", 0.0)) for _, c, e in cl if c == lead), default=0.0)
@@ -249,7 +257,7 @@ def moments_from_edit_events(
                 frame=frame,
                 cls=lead,
                 magnitude=round(min(1.0, max(0.05, mag)), 4),
-                importance=_importance(lead, mag, on_down, on_beat),
+                importance=importance,
                 duration_frames=round(dur * fps),
                 sources=tuple(sorted({str(e.get("kind")) for _, _, e in cl})),
                 text=texts[0] if texts else None,
@@ -432,16 +440,25 @@ def _one_anchor(moments: Sequence[Moment], style: SoundStyle) -> list[Moment]:
 
 
 def _plan_vacuums(
-    moments: Sequence[Moment], style: SoundStyle, last_struct: int | None
+    moments: Sequence[Moment],
+    style: SoundStyle,
+    last_struct: int | None,
+    guard_frames: int = 0,
 ) -> list[Vacuum]:
     """The style's vacuum before each structural hit, and before titles and impacts that are
-    accents; the last structural hit (the finale) gets a longer one."""
+    accents (not within ``guard_frames`` after a structural hit); the last structural hit
+    (the finale) gets a longer one."""
     out: list[Vacuum] = []
     prev = -(10**9)
+    prev_struct = -(10**9)
     for m in sorted(moments, key=_order):
         wants = m.importance == "structural" or (
-            m.importance == "accent" and m.cls in ACCENT_VACUUM_CLASSES
+            m.importance == "accent"
+            and m.cls in ACCENT_VACUUM_CLASSES
+            and m.frame - prev_struct > guard_frames
         )
+        if m.importance == "structural" and m.cls in VACUUM_CLASSES:
+            prev_struct = m.frame
         if m.cls in VACUUM_CLASSES and m.importance in style.vacuum and wants:
             rule = style.vacuum[m.importance]
             frames = rule.frames
@@ -518,7 +535,8 @@ def design(
     kept = _one_anchor(kept, style)
     kept, more = thin(kept, style, fps)
     last_struct = max((m.frame for m in kept if m.importance == "structural"), default=None)
-    vacuums = _plan_vacuums(kept, style, last_struct)
+    guard = math.ceil(ACCENT_VACUUM_GUARD_S * float(fps))
+    vacuums = _plan_vacuums(kept, style, last_struct, guard)
     kept, cleared = _clear_vacuums(kept, vacuums)
     dropped = sorted([*dropped, *more, *cleared], key=_order)
     total = round(rate.seconds(duration_frames) * sample_rate)

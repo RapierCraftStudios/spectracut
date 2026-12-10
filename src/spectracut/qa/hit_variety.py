@@ -230,23 +230,41 @@ def _cue_vector(dc: DesignedCue, generator: SoundGenerator, sr: int) -> Fingerpr
     return hit_fingerprint(buf, sr, 0, length)
 
 
-DIVERSIFY_TAPES = (1.0, 0.72, 0.84, 1.19, 1.41)
-"""Tape-speed alternatives :func:`diversify_hits` tries (about -6 to +6 semitones)."""
+SEEDS_PER_TAPE = 2
+PITCH_PARAMS = ("freq", "cutoff_hz", "f0", "f1")
+PITCH_DEFAULTS: dict[tuple[str, str], float] = {
+    ("whoosh", "cutoff_hz"): 2000.0,
+    ("sub_boom", "freq"): 45.0,
+    ("air", "cutoff_hz"): 6000.0,
+    ("reverse_swell", "freq"): 220.0,
+    ("riser", "f0"): 200.0,
+    ("riser", "f1"): 2000.0,
+}
+"""Defaults of the peak-anchored kinds' pitch parameters, so an unset one can be scaled."""
+
+DIVERSIFY_TAPES = (1.0, 0.63, 0.72, 0.84, 1.19, 1.41, 1.59)
+"""Tape-speed alternatives :func:`diversify_hits` tries (about -8 to +8 semitones)."""
 
 
 def _retaped(dc: DesignedCue, tape: float, salt: int) -> DesignedCue:
-    """``dc`` with its onset-anchored procedural hit layers re-taped and re-seeded.
+    """``dc`` with its procedural hit layers re-taped (or re-pitched) and re-seeded.
 
-    Peak-anchored layers (whose sync point depends on their shape) and library samples
-    are left alone, so nothing moves off its frame.
+    Onset-anchored layers get the ``tape`` speed. Peak-anchored layers, whose sync point
+    depends on their envelope, keep it and have only their pitch parameters scaled.
+    Library samples are left alone, so nothing moves off its frame.
     """
     layers = list(dc.cue.layers)
     for i in _hit_layers(dc):
         spec = layers[i].sound
-        if dc.layers[i].anchor != "onset" or spec.provenance.source == "library":
+        if spec.provenance.source == "library":
             continue
         params = {k: v for k, v in spec.params.items() if k != "tape"}
-        if tape != 1.0:
+        if dc.layers[i].anchor != "onset":
+            for k in PITCH_PARAMS:
+                v = params.get(k, PITCH_DEFAULTS.get((spec.kind, k)))
+                if isinstance(v, int | float) and not isinstance(v, bool):
+                    params[k] = round(float(v) * tape, 4)
+        elif tape != 1.0:
             params["tape"] = tape
         sound = spec.model_copy(update={"params": params, "seed": spec.seed + 104729 * salt})
         layers[i] = layers[i].model_copy(update={"sound": sound})
@@ -264,7 +282,7 @@ def diversify_hits(
     """``plan`` with near-duplicate hits replaced by their most different variant.
 
     Cues are walked in time order; a hit closer than ``min_distance`` to anything placed in
-    the last ``window_s`` is re-rendered at each tape speed in ``tapes`` (with a fresh seed)
+    the last ``window_s`` is re-rendered at each tape speed in ``tapes`` (with fresh seeds)
     and the variant farthest from the recent hits wins (:func:`choose_varied`: greedy,
     which in practice beats round-robin). Returns the new plan and one line per change.
     """
@@ -279,7 +297,11 @@ def diversify_hits(
         t = _cue_time(plan, dc)
         near = [fp for rt, fp in recent if 0.0 <= t - rt <= window_s]
         if near and min(fingerprint_distance(vec, fp) for fp in near) < min_distance:
-            options = [_retaped(dc, tape, salt + 1) for salt, tape in enumerate(tapes)]
+            options = [
+                _retaped(dc, tape, 1 + salt + len(tapes) * take)
+                for take in range(SEEDS_PER_TAPE)
+                for salt, tape in enumerate(tapes)
+            ]
             prints = [_cue_vector(o, generator, sr) for o in options]
             usable = [(o, p) for o, p in zip(options, prints, strict=True) if p is not None]
             best = choose_varied([p for _, p in usable], recent, t, window_s)
