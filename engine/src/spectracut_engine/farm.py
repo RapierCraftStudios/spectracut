@@ -65,7 +65,7 @@ def blender_command(cfg: FarmConfig, job: str, script: str, args: list[str], env
     after a free-VRAM check. ``script`` is a path relative to the job folder."""
     jd = gpu_job_dir(cfg, job)
     env_ps = "".join(f"$env:{k}={_ps_quote(v)}; " for k, v in (env or {}).items())
-    argl = " ".join(_ps_quote(a) for a in args)
+    argl = ",".join(_ps_quote(a) for a in args)   # PowerShell array elements are comma-separated
     ps = (
         "$ErrorActionPreference='Stop'; "
         "$free=[int]((nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits) | Select-Object -First 1); "

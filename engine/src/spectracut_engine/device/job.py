@@ -165,8 +165,8 @@ def _passthrough_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k.startswith("SC_")}
 
 
-# NOTE: farm.blender_command joins multiple args without commas in its PowerShell array, so the scene script takes ONE
-# argument, "recipe|shot|outdir" (split on "|").
+# The scene script takes ONE argument, "recipe|shot|outdir" (split on "|"); farm.blender_command passes it as a
+# single PowerShell array element.
 def render_commands(job: Job, cfg: FarmConfig | None = None, shots: Sequence[str] | None = None) -> list[tuple[str, list[str]]]:
     """The ordered (label, argv) steps for rendering ``shots`` (default: all) on the GPU host."""
     cfg = cfg or FarmConfig.load()

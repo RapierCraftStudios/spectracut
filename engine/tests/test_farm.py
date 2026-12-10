@@ -15,3 +15,8 @@ def test_gpu_route_checks_vram_and_uses_job_folder():
     assert argv[:2] == ["ssh", "main-pc"]
     assert "nvidia-smi" in s and "ABORT low VRAM" in s
     assert r"D:\SpectraCut\engine-jobs\j1" in s and "BelowNormal" in s and "--factory-startup" in s
+
+
+def test_gpu_route_passes_each_arg_as_its_own_array_element():
+    s = command_for(Route.GPU_HEAVY, FarmConfig(), job="j1", script="scene.py", args=["a", "b c"])[-1]
+    assert "'--','a','b c')" in s
