@@ -1,0 +1,122 @@
+{
+  "name": "fernwick-desk",
+  "version": 1,
+  "devices": [
+    {
+      "id": "laptop",
+      "kind": "laptop14",
+      "finish": "graphite",
+      "position": [
+        -0.13,
+        0.06
+      ],
+      "yaw_deg": 9.0,
+      "lid_angle_deg": 108.0,
+      "key_legends": true
+    },
+    {
+      "id": "phone",
+      "kind": "phone61",
+      "finish": "slate",
+      "position": [
+        0.19,
+        -0.03
+      ],
+      "yaw_deg": -14.0,
+      "lid_angle_deg": 108.0,
+      "tilt_deg": 72.0,
+      "key_legends": true
+    }
+  ],
+  "set": {
+    "surface": "wood",
+    "backdrop": "sweep",
+    "backdrop_color": "#15171c",
+    "backdrop_distance": 0.95
+  },
+  "lights": {
+    "preset": "softbox_key",
+    "key": 1.0,
+    "rim": 0.2,
+    "fill": 1.0,
+    "practicals": 1.0,
+    "sweep": 1.0,
+    "key_azimuth_deg": -38.0,
+    "practical_colors": [
+      "#e0388f",
+      "#f5a623"
+    ],
+    "exposure": 0.0
+  },
+  "screens": [
+    {
+      "device": "laptop",
+      "source": "screens/laptop.png",
+      "theme": "dark",
+      "fit": "stretch"
+    },
+    {
+      "device": "phone",
+      "source": "screens/phone.png",
+      "theme": "light",
+      "brightness": 0.7,
+      "fit": "stretch"
+    }
+  ],
+  "shots": [
+    {
+      "name": "hero",
+      "look": {
+        "device": "laptop",
+        "u": 0.5,
+        "v": 0.5,
+        "back": 1.0,
+        "side": 0.3,
+        "lift": 0.1,
+        "lens": 40.0,
+        "fstop": 6.3,
+        "roll": 0.0,
+        "aim_side": 0.13,
+        "aim_lift": -0.095
+      },
+      "frames": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "macro",
+      "look": {
+        "device": "laptop",
+        "u": 0.235,
+        "v": 0.278,
+        "back": 0.11,
+        "side": 0.03,
+        "lift": 0.03,
+        "lens": 100.0,
+        "fstop": 2.8,
+        "roll": 0.0,
+        "aim_side": 0.0,
+        "aim_lift": 0.0
+      },
+      "frames": [
+        1,
+        1
+      ],
+      "macro": true
+    }
+  ],
+  "render": {
+    "width": 1920,
+    "height": 1080,
+    "samples": 192,
+    "tier": "final",
+    "pixgrid": 1.0,
+    "fps": 24.0,
+    "motion_blur": true,
+    "denoise": true,
+    "view_look": "AgX - Medium High Contrast",
+    "aovs": true
+  },
+  "models": []
+}
