@@ -1,0 +1,199 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Designed cues: moments from EDIT-EVENTS, layer stacks, lead/lag sync, variation (#490)."""
+
+from __future__ import annotations
+
+from fractions import Fraction
+from typing import Any
+
+import pytest
+
+from spectracut.audio.design import (
+    Moment,
+    design,
+    moments_from_edit_events,
+    moments_from_sound_events,
+    to_recipe,
+)
+from spectracut.audio.events import SoundEvent
+from spectracut.audio.procedural.synth import (
+    ProceduralGenerator,
+    peak_offset_seconds,
+    peak_time_seconds,
+)
+from spectracut.audio.recipe import SoundSpec, place_cues, sound_key
+from spectracut.audio.style import BUILTIN_STYLES, CYBER_GLITCH, HYBRID_ACTION
+from spectracut.edit.rhythm import music_map_from_edit_events
+from spectracut.edit.timeline import FPS_23_976, FPS_24, Edit, FrameRate, Gap, Track
+from spectracut.spec._base import content_hash
+
+SR = 8000
+
+
+def _edit(frames: int, rate: FrameRate = FPS_24) -> Edit:
+    return Edit(id="e", rate=rate, tracks=[Track(id="v", items=[Gap(duration=frames)])])
+
+
+def test_clusters_merge_into_one_lead_moment_plus_accents(edit_events_doc: dict[str, Any]) -> None:
+    moments, fps, frames, unknown = moments_from_edit_events(edit_events_doc)
+    assert fps == 24 and frames == 192
+    assert unknown == ["mystery_kind"]
+    at48 = [m for m in moments if m.frame == 48]
+    lead = [m for m in at48 if m.importance != "detail"]
+    assert [m.cls for m in lead] == ["impact"]
+    assert lead[0].importance == "structural" and lead[0].magnitude == 1.0
+    # the glitch on the drop frame survives as a quieter accent; the cut is absorbed
+    assert {m.cls for m in at48} == {"impact", "glitch"}
+    assert next(m for m in at48 if m.cls == "glitch").magnitude == pytest.approx(0.6)
+    at108 = {m.cls for m in moments if m.frame == 108}
+    assert at108 == {"whip"}  # cut + whip → the whip leads, the cut is not a second cue
+    logo = next(m for m in moments if m.frame == 146)
+    assert logo.cls == "logo" and logo.importance == "structural"
+    # a title with a glitch reveal is one gesture: the title leads and absorbs the glitch
+    at12 = [m for m in moments if m.frame == 12]
+    assert [m.cls for m in at12] == ["text_on"]
+    assert at12[0].text == "Two visitors." and at12[0].importance == "accent"
+
+
+def test_sound_events_map_onto_moments() -> None:
+    evs = [
+        SoundEvent(kind="cut", frame=10, source="edit"),
+        SoundEvent(kind="title", frame=20, source="typography"),
+        SoundEvent(kind="click", frame=30, source="capture"),
+    ]
+    assert [m.cls for m in moments_from_sound_events(evs)] == ["cut", "text_on", "ui"]
+
+
+def _plan(doc: dict[str, Any], style: Any = CYBER_GLITCH, rate: FrameRate = FPS_24) -> Any:
+    moments, fps, frames, _ = moments_from_edit_events(doc)
+    mmap = music_map_from_edit_events(doc, frames / 24)
+    return design(
+        moments, style, rate=rate, duration_frames=frames, music=mmap, sample_rate=SR, salt="t"
+    ), frames
+
+
+def test_structural_moments_get_lead_transient_and_body_with_exact_anchors(
+    edit_events_doc: dict[str, Any],
+) -> None:
+    plan, frames = _plan(edit_events_doc, HYBRID_ACTION)
+    for dc in plan.cues:
+        if dc.moment.importance != "structural":
+            continue
+        roles = {pl.role for pl in dc.layers}
+        assert {"lead", "transient", "body"} <= roles, (dc.cue.id, roles)
+        event = round(Fraction(dc.moment.frame, 24) * SR)
+        for pl, layer in zip(dc.layers, dc.cue.layers, strict=True):
+            if pl.role == "transient":
+                assert pl.start_sample == pl.anchor_sample == event
+            if pl.role == "sub":
+                assert pl.anchor_sample == round(Fraction(dc.moment.frame + 2, 24) * SR)
+            if pl.role == "lead":  # peaks on the frame
+                peak = round(peak_offset_seconds(layer.sound) * SR)
+                assert pl.start_sample + peak == event
+    # the recipe places every cue where the plan says, through the M2 placement code
+    recipe = to_recipe(plan, "fixture")
+    placed = place_cues(recipe, _edit(frames))
+    for dc in plan.cues:
+        start = placed[dc.cue.id]
+        for pl, layer in zip(dc.layers, dc.cue.layers, strict=True):
+            assert start + layer.offset_samples == pl.start_sample
+
+
+@pytest.mark.parametrize("rate", [FPS_23_976, FPS_24, FrameRate.of(30)])
+def test_peak_anchored_swell_peaks_within_one_frame_of_its_target(rate: FrameRate) -> None:
+    m = Moment(frame=50, cls="impact", magnitude=1.0, importance="structural")
+    plan = design([m], HYBRID_ACTION, rate=rate, duration_frames=120, sample_rate=SR)
+    dc = plan.cues[0]
+    pl, layer = next(
+        (p, lay) for p, lay in zip(dc.layers, dc.cue.layers, strict=True) if p.role == "lead"
+    )
+    audio = ProceduralGenerator().generate(layer.sound, SR)[0]
+    peak_s = (pl.start_sample + round(peak_time_seconds(audio, SR, 16) * SR)) / SR
+    target = float(rate.seconds(50))
+    assert abs(peak_s - target) * float(rate) <= 1.0
+
+
+def test_no_two_consecutive_same_class_moments_share_a_sound(
+    edit_events_doc: dict[str, Any],
+) -> None:
+    plan, _ = _plan(edit_events_doc)
+    last: dict[str, tuple[str, ...]] = {}
+    for dc in plan.cues:
+        keys = tuple(sound_key(layer.sound) for layer in dc.cue.layers)
+        assert last.get(dc.moment.cls) != keys, dc.cue.id
+        last[dc.moment.cls] = keys
+
+
+def test_motif_moments_reuse_one_family() -> None:
+    ms = [
+        Moment(frame=f, cls="whip", magnitude=0.8, importance="accent", motif="stick")
+        for f in (10, 40, 70)
+    ]
+    plan = design(ms, HYBRID_ACTION, rate=FPS_24, duration_frames=120, sample_rate=SR)
+    seeds = [dc.cue.layers[0].sound.seed for dc in plan.cues]
+    assert seeds[0] == seeds[2] != seeds[1]  # one family, alternating variant
+
+
+def test_sub_is_withheld_before_the_first_drop(edit_events_doc: dict[str, Any]) -> None:
+    plan, _ = _plan(edit_events_doc, HYBRID_ACTION)
+    assert plan.first_drop_frame == 48
+    for dc in plan.cues:
+        has_sub = any(pl.role == "sub" for pl in dc.layers)
+        if dc.moment.frame < 48:
+            assert not has_sub
+
+
+def test_two_styles_give_different_families_and_timing(edit_events_doc: dict[str, Any]) -> None:
+    a, _ = _plan(edit_events_doc, HYBRID_ACTION)
+    b, _ = _plan(edit_events_doc, BUILTIN_STYLES["premium-minimal"])
+    kinds_a = {layer.sound.kind for dc in a.cues for layer in dc.cue.layers}
+    kinds_b = {layer.sound.kind for dc in b.cues for layer in dc.cue.layers}
+    assert kinds_a != kinds_b
+    assert len(b.cues) < len(a.cues)  # minimal is sparser
+    assert {v.kind for v in a.vacuums} != {v.kind for v in b.vacuums}
+
+
+def test_density_thins_detail_moments_near_stronger_ones() -> None:
+    ms = [
+        Moment(frame=48, cls="impact", magnitude=1.0, importance="structural"),
+        Moment(frame=49, cls="text_off", magnitude=0.5),
+        Moment(frame=80, cls="ui", magnitude=0.5),
+    ]
+    plan = design(ms, HYBRID_ACTION, rate=FPS_24, duration_frames=120, sample_rate=SR)
+    assert [m.frame for m in plan.dropped] == [49]
+    assert {dc.moment.frame for dc in plan.cues} == {48, 80}
+
+
+def test_vacuums_and_ducks_follow_the_style(edit_events_doc: dict[str, Any]) -> None:
+    plan, _ = _plan(edit_events_doc, HYBRID_ACTION)
+    drop = next(v for v in plan.vacuums if v.hit_frame == 48)
+    assert drop.kind == "lowpass" and drop.start_frame == 48 - 15 and drop.release_frames == 3
+    duck = next(d for d in plan.ducks if d.frame == 48)
+    assert duck.depth_db == HYBRID_ACTION.duck_db
+
+
+def test_design_is_deterministic(edit_events_doc: dict[str, Any]) -> None:
+    a, _ = _plan(edit_events_doc)
+    b, _ = _plan(edit_events_doc)
+    assert content_hash(a) == content_hash(b)
+
+
+def test_layers_never_run_past_the_end() -> None:
+    m = Moment(frame=118, cls="logo", magnitude=1.0, importance="structural")
+    plan = design([m], HYBRID_ACTION, rate=FPS_24, duration_frames=120, sample_rate=SR)
+    total = round(Fraction(120, 24) * SR)
+    for dc in plan.cues:
+        for pl, layer in zip(dc.layers, dc.cue.layers, strict=True):
+            assert pl.start_sample + layer.sound.samples(SR) <= total
+    place_cues(to_recipe(plan, "end"), _edit(120))
+
+
+def test_new_procedural_kinds_render_deterministically() -> None:
+    gen = ProceduralGenerator()
+    for kind in ("sub_boom", "air", "reverse_swell", "stutter", "glitch_crush", "tape_stop"):
+        from spectracut.audio.cues import PROCEDURAL
+
+        spec = SoundSpec(kind=kind, duration_seconds=0.3, seed=3, provenance=PROCEDURAL)
+        a, b = gen.generate(spec, SR), gen.generate(spec, SR)
+        assert list(a[0]) == list(b[0])
+        assert max(abs(v) for v in a[0]) == pytest.approx(0.5, abs=1e-6)

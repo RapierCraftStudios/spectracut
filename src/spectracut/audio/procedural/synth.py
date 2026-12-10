@@ -20,6 +20,21 @@ Kinds and params (all optional):
 - ``impact``/``hit``: ``freq`` (sub, default 55 Hz), ``decay_s``.
 - ``sub_drop``: ``f0``/``f1`` (default 90/30 Hz).
 - ``ui_click``, ``ui_key``, ``ui_scroll``, ``ui_nav``: ``freq``.
+
+Designed-cue kinds (:mod:`spectracut.audio.design`), each with a known peak time so a
+layer can be anchored on its peak (:func:`peak_offset_seconds`):
+
+- ``sub_boom``: ``freq`` (default 45 Hz), ``attack_s`` (default 0.02), ``bend`` (start
+  pitch ratio, default 1.6); a pitched sine sub that peaks at ``attack_s`` and decays.
+- ``air``: ``cutoff_hz`` (default 6000); high-passed noise with a fast swell, peaking at
+  ``peak_frac`` (default 0.35) of its length.
+- ``reverse_swell``: ``freq`` (tonal centre, default 220), ``noise`` (mix, default 0.5);
+  an exponential swell that peaks ``DEFAULT_TAIL_S`` before its end, then cuts off.
+- ``stutter``: ``rate_hz`` (gate rate, default 16), ``freq`` (default 1800), ``crush``
+  (bit depth, default 6); gated, bit-crushed bursts.
+- ``glitch_crush``: ``freq`` (default 1200), ``hold`` (sample-hold factor, default 12);
+  a sample-held, bit-crushed noise and tone blip.
+- ``tape_stop``: ``freq`` (default 220); a tone and noise whose pitch falls to zero.
 """
 
 from __future__ import annotations
@@ -158,6 +173,103 @@ def _ui_nav(spec: SoundSpec, n: int, sr: int, rng: random.Random) -> Signal:
     return out
 
 
+def _highpass(x: Signal, cutoff: float, sr: int) -> Signal:
+    low = _lowpass(x, [cutoff] * len(x), sr)
+    return [a - b for a, b in zip(x, low, strict=True)]
+
+
+def _crush(v: float, bits: float) -> float:
+    steps = math.pow(2.0, max(1.0, bits))
+    return round(v * steps) / steps
+
+
+def _sub_boom(spec: SoundSpec, n: int, sr: int, rng: random.Random) -> Signal:
+    freq = _num(spec, "freq", 45.0)
+    attack = max(1, round(_num(spec, "attack_s", 0.02) * sr))
+    bend = _num(spec, "bend", 1.6)
+    tone = _sweep(n, sr, freq * bend, freq, lambda t: min(1.0, t * 6.0))
+    rest = max(1, n - attack)
+    out: Signal = [0.0] * n
+    for i in range(n):
+        env = (i / attack) ** 2 if i < attack else math.exp(-4.0 * (i - attack) / rest)
+        out[i] = env * tone[i]
+    return out
+
+
+def _air(spec: SoundSpec, n: int, sr: int, rng: random.Random) -> Signal:
+    peak = min(n - 1, max(1, round(_num(spec, "peak_frac", 0.35) * n)))
+    noise = _highpass(_noise(n, rng), _num(spec, "cutoff_hz", 6000.0), sr)
+    out: Signal = [0.0] * n
+    for i in range(n):
+        env = (i / peak) ** 2 if i <= peak else ((n - 1 - i) / max(1, n - 1 - peak)) ** 1.5
+        out[i] = env * noise[i]
+    return out
+
+
+def _reverse_swell(spec: SoundSpec, n: int, sr: int, rng: random.Random) -> Signal:
+    tail = min(n // 4, round(DEFAULT_TAIL_S * sr))
+    peak = max(1, n - 1 - tail)
+    freq = _num(spec, "freq", 220.0)
+    mix = _num(spec, "noise", 0.5)
+    noise = _lowpass(_noise(n, rng), [freq * 16.0] * n, sr)
+    w = 2.0 * math.pi * freq / sr
+    out: Signal = [0.0] * n
+    for i in range(n):
+        if i <= peak:
+            env = math.exp(5.0 * (i / peak - 1.0))
+        else:
+            env = max(0.0, 1.0 - (i - peak) / max(1, tail)) ** 4
+        tone = math.sin(w * i) + 0.5 * math.sin(2.0 * w * i)
+        out[i] = env * ((1.0 - mix) * tone + mix * noise[i])
+    return out
+
+
+def _stutter(spec: SoundSpec, n: int, sr: int, rng: random.Random) -> Signal:
+    period = max(2, round(sr / _num(spec, "rate_hz", 16.0)))
+    gate = max(1, period // 2)
+    freq = _num(spec, "freq", 1800.0)
+    bits = _num(spec, "crush", 6.0)
+    w = 2.0 * math.pi * freq / sr
+    out: Signal = [0.0] * n
+    for i in range(n):
+        pos = i % period
+        if pos >= gate:
+            continue
+        env = 1.0 - pos / gate
+        fade = 1.0 - 0.5 * i / n
+        v = 0.6 * math.sin(w * i) + 0.4 * rng.uniform(-1.0, 1.0)
+        out[i] = _crush(env * fade * v, bits)
+    return out
+
+
+def _glitch_crush(spec: SoundSpec, n: int, sr: int, rng: random.Random) -> Signal:
+    hold = max(1, round(_num(spec, "hold", 12.0)))
+    freq = _num(spec, "freq", 1200.0)
+    env = _decay(n, sr, n / sr)
+    out: Signal = [0.0] * n
+    held = 0.0
+    f = freq
+    for i in range(n):
+        if i % (hold * 64) == 0:
+            f = freq * rng.choice((0.5, 1.0, 1.5, 2.0, 3.0))
+        if i % hold == 0:
+            held = 0.5 * math.copysign(1.0, math.sin(2.0 * math.pi * f * i / sr))
+            held += 0.5 * rng.uniform(-1.0, 1.0)
+        out[i] = env[i] * _crush(held, 4.0)
+    return out
+
+
+def _tape_stop(spec: SoundSpec, n: int, sr: int, rng: random.Random) -> Signal:
+    freq = _num(spec, "freq", 220.0)
+    phase = 0.0
+    out: Signal = [0.0] * n
+    for i in range(n):
+        speed = (1.0 - i / n) ** 2
+        phase += 2.0 * math.pi * freq * speed / sr
+        out[i] = speed * (math.sin(phase) + 0.3 * math.sin(3.0 * phase))
+    return out
+
+
 _KINDS: dict[str, Callable[[SoundSpec, int, int, random.Random], Signal]] = {
     "whoosh": _whoosh,
     "riser": _riser,
@@ -168,8 +280,35 @@ _KINDS: dict[str, Callable[[SoundSpec, int, int, random.Random], Signal]] = {
     "ui_key": _ui(3200.0, 0.015, 0.5),
     "ui_scroll": _ui_scroll,
     "ui_nav": _ui_nav,
+    "sub_boom": _sub_boom,
+    "air": _air,
+    "reverse_swell": _reverse_swell,
+    "stutter": _stutter,
+    "glitch_crush": _glitch_crush,
+    "tape_stop": _tape_stop,
 }
 PROCEDURAL_KINDS: frozenset[str] = frozenset(_KINDS)
+
+
+def peak_offset_seconds(spec: SoundSpec) -> float:
+    """Seconds from a sound's start to its peak: the sample a peak-anchored layer aligns.
+
+    Risers peak at ``peak_s``, reverse swells just before their end, whooshes in the
+    middle, ``air`` at ``peak_frac`` and a sub boom at ``attack_s``. Everything else
+    (impacts, clicks, stutters) peaks at its onset.
+    """
+    duration = spec.duration_seconds
+    if spec.kind == "riser":
+        return _num(spec, "peak_s", max(duration - DEFAULT_TAIL_S, duration / 2))
+    if spec.kind == "reverse_swell":
+        return max(0.0, duration - min(duration / 4, DEFAULT_TAIL_S))
+    if spec.kind == "whoosh":
+        return duration / 2
+    if spec.kind == "air":
+        return duration * _num(spec, "peak_frac", 0.35)
+    if spec.kind == "sub_boom":
+        return _num(spec, "attack_s", 0.02)
+    return 0.0
 
 
 def normalise_peak(signal: Sequence[float], level: float) -> array[float]:

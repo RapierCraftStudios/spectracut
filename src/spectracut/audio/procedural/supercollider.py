@@ -24,7 +24,7 @@ import tempfile
 from array import array
 from pathlib import Path
 
-from spectracut.audio.procedural.synth import DEFAULT_TAIL_S, PROCEDURAL_KINDS, normalise_peak
+from spectracut.audio.procedural.synth import DEFAULT_TAIL_S, normalise_peak
 from spectracut.audio.recipe import SoundSpec
 
 Channels = list[array[float]]
@@ -135,7 +135,8 @@ score.recordNRT(
 class SuperColliderGenerator:
     """:class:`~spectracut.audio.render.SoundGenerator` that renders through scsynth NRT."""
 
-    kinds = PROCEDURAL_KINDS
+    kinds = frozenset(_BODIES)
+    """Only the kinds with an SC body; designed-cue kinds render in Python."""
 
     def __init__(self, sclang: str | None = None, timeout_s: float = 120.0) -> None:
         self.sclang = sclang or shutil.which("sclang")
