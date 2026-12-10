@@ -9,7 +9,10 @@ from typing import Annotated, Any
 
 import typer
 
+from spectracut.cli.sound_library import library_app
+
 sound_app = typer.Typer(no_args_is_help=True, help="Sound design and edit rhythm.")
+sound_app.add_typer(library_app, name="library")
 
 
 def run_pass(
