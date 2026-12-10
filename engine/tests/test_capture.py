@@ -145,8 +145,10 @@ def test_run_uses_browser_route_nice19_flock_on_legion():
     cmds = run_mod.run(job(), FarmConfig(), dry_run=True)
     argv = cmds["run"]
     assert argv[0] == "ssh" and argv[1] == "legion"
-    assert "nice -n19 ionice -c3" in argv[2] and "flock" in argv[2] and "capture.mjs" in argv[2]
-    assert "forge-runner" in argv[2] and "capture-t" in argv[2]
+    from spectracut_engine.farm import decode_cpu_command
+    inner = decode_cpu_command(argv)
+    assert "nice -n19 ionice -c3" in inner and "flock" in inner and "capture.mjs" in inner
+    assert "forge-runner" in argv[2] and "capture-t" in inner
     assert "&&" not in argv[2] and "&&" not in cmds["push"][2]   # cmd.exe on the ssh side would split on it
     assert cmds["push"][1] == "legion" and cmds["pull"][1] == "legion"
 

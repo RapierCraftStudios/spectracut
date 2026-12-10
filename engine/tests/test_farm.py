@@ -1,11 +1,12 @@
-from spectracut_engine.farm import FarmConfig, Route, command_for
+from spectracut_engine.farm import FarmConfig, Route, command_for, decode_cpu_command
 
 
 def test_cpu_route_is_nice19_idle_and_serialised():
     argv = command_for(Route.CPU_IDLE, FarmConfig(), cmd="echo hi", workdir="~/engine-jobs/x")
-    s = " ".join(argv)
     assert argv[:2] == ["ssh", "legion"]
-    assert "nice -n19 ionice -c3" in s and "flock" in s and "forge-runner" in s
+    assert "forge-runner" in argv[-1] and "&&" not in argv[-1] and "'" not in argv[-1]
+    inner = decode_cpu_command(argv)
+    assert "nice -n19 ionice -c3" in inner and "flock" in inner and "cd ~/engine-jobs/x" in inner
 
 
 def test_gpu_route_checks_vram_and_uses_job_folder():

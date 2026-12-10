@@ -143,7 +143,8 @@ def test_farm_runner_routes_through_cpu_command(tmp_path):
     fr = M.FarmRunner(FarmConfig(), exec_fn=lambda argv: seen.setdefault("argv", argv) and 0,
                       transfer=lambda d, paths, wd: seen.setdefault(d, (paths, wd)))
     fr.run(["ffmpeg", "-i", str(src), str(dst)], [src], [dst])
-    argv = " ".join(seen["argv"])
+    from spectracut_engine.farm import decode_cpu_command
+    argv = decode_cpu_command(seen["argv"])
     assert seen["argv"][:2] == ["ssh", "legion"] and "flock" in argv and "nice -n19" in argv and "ionice -c3" in argv
     assert "in.mov" in argv and str(tmp_path) not in argv
     assert seen["push"][0] == [src] and seen["pull"][0] == [dst]

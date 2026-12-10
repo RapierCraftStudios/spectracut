@@ -12,6 +12,7 @@ Hosts and paths come from a ``FarmConfig`` (TOML/JSON or env), never from module
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shlex
@@ -85,8 +86,17 @@ def cpu_command(cfg: FarmConfig, cmd: str, workdir: str | None = None) -> list[s
     """ssh argv that runs ``cmd`` on Legion's WSL distro at nice 19 / ionice idle, serialised by a flock."""
     cd = f"mkdir -p {workdir} && cd {workdir} && " if workdir else ""
     inner = f"{cd}flock {cfg.cpu_lock} nice -n19 ionice -c3 bash -lc {shlex.quote(cmd)}"
-    wsl = f"wsl.exe -d {cfg.cpu_wsl_distro} -u {cfg.cpu_wsl_user} -- bash -lc {shlex.quote(inner)}"
+    # Legion's ssh shell is cmd.exe, which splits on && and | outside double quotes and ignores single quotes.
+    # Ship the inner script base64-encoded so no shell metacharacter ever reaches cmd.exe.
+    b64 = base64.b64encode(inner.encode()).decode()
+    wsl = f'wsl.exe -d {cfg.cpu_wsl_distro} -u {cfg.cpu_wsl_user} -- bash -lc "echo {b64} | base64 -d | bash"'
     return ["ssh", cfg.cpu_host, wsl]
+
+
+def decode_cpu_command(argv: list[str]) -> str:
+    """The inner bash script of a ``cpu_command`` argv (for tests and logs)."""
+    b64 = argv[-1].split("echo ", 1)[1].split(" |", 1)[0]
+    return base64.b64decode(b64).decode()
 
 
 def command_for(route: Route, cfg: FarmConfig, **kw) -> list[str]:
