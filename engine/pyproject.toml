@@ -1,0 +1,23 @@
+[project]
+name = "spectracut-engine"
+version = "0.1.0"
+description = "SpectraCut's native production engine: modules harvested from productions (see docs/engineering/engine-harvest.md)."
+requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
+dependencies = ["pydantic>=2.7", "pillow>=10.0", "numpy>=1.26"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+spectracut-engine = "spectracut_engine.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/spectracut_engine"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

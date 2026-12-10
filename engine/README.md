@@ -1,0 +1,16 @@
+# spectracut-engine
+
+SpectraCut's native engine: capabilities harvested from productions (`productions/*`, the TokenBaton marketing
+pipeline) into typed, tested modules. Plan: `docs/engineering/engine-harvest.md`.
+
+| Module | What it does | Route |
+|---|---|---|
+| `farm` | Turns a job route into the command that runs it (Main PC GPU / Legion nice 19, one job at a time) | — |
+| `device` | Photoreal de-branded device kit: scene recipes → Blender stills and loops, trade-dress gate | gpu-heavy |
+| `capture` | Hero-state screen curation: screen recipes × devices × themes → captures, legibility gate, contact sheet | browser |
+| `review` | Review-page builder: items, versions, reference pane, web media → static page | local / cpu-idle |
+
+Tests: `uv run --extra dev pytest` (on Legion: `legion-run "cd engine && uv run --extra dev pytest -q"`).
+
+**Upstream rule:** any production that writes a new capability must upstream it into this engine before the
+production closes (typed API, recipe schema, tests, farm route, gate coverage, call sites switched).
