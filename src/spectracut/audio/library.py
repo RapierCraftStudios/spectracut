@@ -153,6 +153,10 @@ class LibraryEntry(StrictModel):
     sample_rate: int = Field(gt=0)
     channels: int = Field(ge=1, le=2)
     peak_db: float
+    anchor_s: float = Field(default=0.0, ge=0.0)
+    """The sync point: the sample that lands on the event. At import it is the attack (first
+    point at 50 % of the peak) for hits, and the loudest point for whooshes and risers; set
+    it by hand for sounds whose meaning is later (a card flip's final snap)."""
     notes: str = ""
 
     @model_validator(mode="after")
@@ -296,6 +300,30 @@ def _peak_db(chans: Sequence[Sequence[float]]) -> float:
     return -120.0 if peak <= 0.0 else round(max(-120.0, 20.0 * math.log10(peak)), 2)
 
 
+PEAK_FAMILIES = frozenset({"whoosh", "riser", "swell", "air"})
+ATTACK_FRACTION = 0.5
+
+
+def sync_point(channels: Sequence[Sequence[float]], rate: int, *, peaked: bool = False) -> float:
+    """Seconds to the point a sound should sit on its event.
+
+    Hits: the attack, the first sample reaching :data:`ATTACK_FRACTION` of the peak (a
+    global-peak anchor drifted 30-60 ms on noisy glitches and slow impacts in practice).
+    ``peaked`` sounds (whooshes, risers): the loudest 10 ms window.
+    """
+    n = min(len(c) for c in channels)
+    mags = [max(abs(c[i]) for c in channels) for i in range(n)]
+    top = max(mags, default=0.0)
+    if top <= 0:
+        return 0.0
+    if not peaked:
+        first = next(i for i, v in enumerate(mags) if v >= ATTACK_FRACTION * top)
+        return first / rate
+    hop = max(1, rate // 100)
+    best = max(range(0, max(1, n - hop + 1), hop), key=lambda s: sum(mags[s : s + hop]))
+    return (best + hop // 2) / rate
+
+
 def import_file(src: Path, root: Path, meta: Mapping[str, Any]) -> LibraryEntry:
     """Copy (WAV) or convert (anything else, with ffmpeg) ``src`` into ``root``.
 
@@ -305,6 +333,7 @@ def import_file(src: Path, root: Path, meta: Mapping[str, Any]) -> LibraryEntry:
     changed: add the returned entry with :meth:`LibraryManifest.with_entry`.
     """
     computed = {"file", "sha256", "duration_s", "sample_rate", "channels", "peak_db"}
+    # anchor_s is computed unless the caller sets it (e.g. a card flip's snap)
     if computed & set(meta):
         raise LibraryImportError(
             f"meta must not set computed fields: {sorted(computed & set(meta))}"
@@ -354,6 +383,8 @@ def import_file(src: Path, root: Path, meta: Mapping[str, Any]) -> LibraryEntry:
         "channels": len(chans),
         "peak_db": _peak_db(chans),
     }
+    if "anchor_s" not in meta:
+        fields["anchor_s"] = sync_point(chans, rate, peaked=str(meta["family"]) in PEAK_FAMILIES)
     try:
         return LibraryEntry.model_validate(fields)
     except ValueError:
@@ -394,7 +425,10 @@ def library_spec(
     channels: Literal[1, 2] = 2,
 ) -> SoundSpec:
     """A :class:`SoundSpec` that plays ``entry`` (whole file unless ``duration_seconds``)."""
-    params: dict[str, Any] = {"id": entry.id}
+    params: dict[str, Any] = {
+        "id": entry.id,
+        "anchor_s": round(max(0.0, entry.anchor_s - (start_s or 0.0)), 6),
+    }
     if gain is not None:
         params["gain"] = gain
     if start_s is not None:

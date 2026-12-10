@@ -348,3 +348,37 @@ def test_import_non_wav_without_ffmpeg_is_a_clear_error(
     junk.write_bytes(b"ID3")
     with pytest.raises(LibraryImportError, match="ffmpeg"):
         import_file(junk, tmp_path / "lib", _meta())
+
+
+def test_sync_point_is_the_attack_for_hits_and_the_peak_for_whooshes() -> None:
+    from spectracut.audio.library import sync_point
+
+    rate = 1000
+    # 100 ms of silence, a slow 50 ms rise to full scale, then a decay
+    hit = [0.0] * 100 + [i / 50 for i in range(50)] + [1.0 * 0.97**i for i in range(300)]
+    assert sync_point([hit], rate) == pytest.approx(0.125, abs=0.002)  # 50 % of the peak
+    swell = [min(1.0, i / 400) * (1.0 if i < 400 else 0.99 ** (i - 400)) for i in range(600)]
+    assert sync_point([swell], rate, peaked=True) == pytest.approx(0.4, abs=0.02)
+
+
+def test_library_sounds_align_their_sync_point_scaled_by_rate() -> None:
+    from spectracut.audio.library import LibraryEntry, library_spec
+    from spectracut.audio.procedural.synth import peak_offset_seconds
+
+    entry = LibraryEntry(
+        id="hit-a",
+        file="impact/hit-a.wav",
+        sha256="0" * 64,
+        family="impact",
+        title="hit",
+        source="generated",
+        licence="owned",
+        duration_s=1.0,
+        sample_rate=48000,
+        channels=2,
+        peak_db=-1.0,
+        anchor_s=0.08,
+    )
+    assert peak_offset_seconds(library_spec(entry)) == pytest.approx(0.08)
+    assert peak_offset_seconds(library_spec(entry, rate=2.0)) == pytest.approx(0.04)
+    assert peak_offset_seconds(library_spec(entry, start_s=0.05)) == pytest.approx(0.03)

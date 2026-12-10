@@ -306,6 +306,9 @@ def peak_offset_seconds(spec: SoundSpec) -> float:
     (impacts, clicks, stutters) peaks at its onset.
     """
     duration = spec.duration_seconds
+    if spec.kind == "library":  # its sync point, scaled when a rate change resamples it
+        rate = _num(spec, "rate", 1.0)
+        return _num(spec, "anchor_s", 0.0) / (rate if rate > 0 else 1.0)
     foley = peak_offset(spec)
     if foley is not None:
         return foley

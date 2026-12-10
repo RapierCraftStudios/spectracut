@@ -562,7 +562,9 @@ def design(
             )
             target = event_t + Fraction(rule.offset_frames).limit_denominator(1000) / rate.fps
             anchor = round(target * sample_rate)
-            peak = round(peak_offset_seconds(spec) * sample_rate) if rule.anchor == "peak" else 0
+            # library sounds always align their recorded sync point; synths their peak when asked
+            aligned = rule.anchor == "peak" or spec.kind == "library"
+            peak = round(peak_offset_seconds(spec) * sample_rate) if aligned else 0
             start = anchor - peak
             if start < 0:
                 continue
