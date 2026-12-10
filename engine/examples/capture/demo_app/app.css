@@ -1,0 +1,45 @@
+:root{--bg:#f5f6f9;--panel:#fff;--line:#dfe2ea;--text:#1a1f2e;--muted:#5b6478;--accent:#5b4bdb;--accent-soft:#e9e6fb;--good:#13795b;--bad:#b3261e;--skel:#e4e7ee}
+html[data-theme=dark]{--bg:#12141b;--panel:#1b1e28;--line:#2c3040;--text:#eceef6;--muted:#9aa2b8;--accent:#9b8cff;--accent-soft:#2a2650;--good:#4cd6a3;--bad:#ff8a80;--skel:#2a2e3d}
+html[data-theme=midnight]{--bg:#05060d;--panel:#0b0d1a;--line:#1a1e36;--text:#dfe4ff;--muted:#8791c4;--accent:#6fa8ff;--accent-soft:#12204a;--good:#52e0b0;--bad:#ff7a93;--skel:#161a30}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Inter","Helvetica Neue",Arial,sans-serif}
+.shell{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+nav{border-right:1px solid var(--line);padding:22px 16px;background:var(--panel)}
+.brand{font-weight:700;font-size:18px;display:flex;gap:10px;align-items:center;margin-bottom:26px}
+.brand i{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,var(--accent),#c26bff);display:inline-block}
+nav a{display:block;padding:9px 12px;border-radius:9px;color:var(--muted);text-decoration:none;margin-bottom:4px}
+nav a.on{background:var(--accent-soft);color:var(--text);font-weight:600}
+main{padding:28px 34px;max-width:1300px}
+h1{font-size:26px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 22px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.kpi-label{color:var(--muted);font-size:13px}
+.kpi-value{font-size:30px;font-weight:700;margin:4px 0}
+.kpi-delta{font-size:13px;font-weight:600}.up{color:var(--good)}.down{color:var(--bad)}
+.grid2{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+.card h2{font-size:16px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;text-align:left;color:var(--muted);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:10px 6px;border-bottom:1px solid var(--line);font-size:14px}
+td small{color:var(--muted);font-size:12px;display:block}
+svg.chart{width:100%;height:230px;display:block}
+.chart .grid{stroke:var(--line)}.chart .ln{stroke:var(--accent);fill:none;stroke-width:2.5}.chart .ar{fill:var(--accent);opacity:.12}.chart text{fill:var(--muted);font-size:11px}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;background:var(--accent-soft);font-size:12px;font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.row small{display:block;color:var(--muted);font-size:13px}
+.tog{width:42px;height:24px;border-radius:99px;background:var(--line);position:relative}.tog.on{background:var(--accent)}
+.tog:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff}.tog.on:after{left:21px}
+select,input{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit}
+.skeleton{background:linear-gradient(90deg,var(--skel),var(--line),var(--skel));border-radius:8px;min-height:18px;margin:6px 0;animation:sh 1.2s infinite linear;background-size:200% 100%}
+@keyframes sh{to{background-position:-200% 0}}
+.loadmsg{color:var(--muted);font-size:14px;margin-top:10px}
+@media(max-width:700px){
+ .shell{grid-template-columns:1fr}
+ nav{display:flex;gap:6px;overflow:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px;align-items:center}
+ .brand{margin:0 8px 0 0}nav a{margin:0;white-space:nowrap}
+ main{padding:18px 16px}.kpis{grid-template-columns:1fr 1fr;gap:10px}.kpi-value{font-size:24px}.grid2{grid-template-columns:1fr}
+ h1{font-size:22px}.hide-sm{display:none}
+}
+/* comfortable density: larger secondary text, the hero-friendly state at small display sizes */
+body.comfy{font-size:16px}body.comfy td{font-size:16px}body.comfy td small,body.comfy .kpi-label,body.comfy .kpi-delta{font-size:15px}body.comfy th{font-size:14px}body.comfy .sub{font-size:17px}body.comfy nav a{font-size:16px}body.comfy .chart text{font-size:13px}
