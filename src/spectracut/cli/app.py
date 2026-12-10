@@ -14,6 +14,7 @@ from spectracut.cli.make import make_cmd
 from spectracut.cli.render import hosts_app, render_cmd, status_cmd
 from spectracut.cli.serve import serve_cmd
 from spectracut.cli.setup import setup_cmd
+from spectracut.cli.sound import sound_app
 from spectracut.cli.studio import studio_app
 
 app = typer.Typer(no_args_is_help=True, help="SpectraCut: an agent-run CGI studio.")
@@ -21,6 +22,7 @@ app.add_typer(auth_app, name="auth")
 app.add_typer(bench_app, name="bench")
 app.add_typer(studio_app, name="studio")
 app.add_typer(hosts_app, name="hosts")
+app.add_typer(sound_app, name="sound")
 app.command("render")(render_cmd)
 app.command("status")(status_cmd)
 app.command("doctor")(doctor)
