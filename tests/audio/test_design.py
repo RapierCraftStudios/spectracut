@@ -197,3 +197,94 @@ def test_new_procedural_kinds_render_deterministically() -> None:
         a, b = gen.generate(spec, SR), gen.generate(spec, SR)
         assert list(a[0]) == list(b[0])
         assert max(abs(v) for v in a[0]) == pytest.approx(0.5, abs=1e-6)
+
+
+def _cue_at(plan: Any, frame: int) -> Any:
+    return next((dc for dc in plan.cues if dc.moment.frame == frame), None)
+
+
+def test_intro_is_restrained_before_the_first_drop() -> None:
+    ms = [
+        Moment(frame=10, cls="cut", magnitude=0.8, importance="accent"),
+        Moment(frame=48, cls="impact", magnitude=1.0, importance="structural"),
+        Moment(frame=80, cls="cut", magnitude=0.8, importance="accent"),
+    ]
+    plan = design(ms, CYBER_GLITCH, rate=FPS_24, duration_frames=120, sample_rate=SR)
+    early, late = _cue_at(plan, 10), _cue_at(plan, 80)
+    assert early.moment.importance == "detail" and early.moment.magnitude < 0.8
+    assert late.moment.importance == "accent"
+    assert len(early.cue.layers) < len(late.cue.layers)
+
+
+def test_nothing_but_a_structural_moment_sounds_inside_a_vacuum() -> None:
+    ms = [
+        Moment(frame=45, cls="whip", magnitude=0.9, importance="accent"),
+        Moment(frame=48, cls="impact", magnitude=1.0, importance="structural"),
+    ]
+    plan = design(ms, CYBER_GLITCH, rate=FPS_24, duration_frames=120, sample_rate=SR)
+    v = plan.vacuums[0]
+    assert v.start_frame <= 45 < v.hit_frame == 48
+    assert [m.frame for m in plan.dropped] == [45]
+
+
+def test_one_big_sound_per_picture_beat() -> None:
+    ms = [
+        Moment(frame=100, cls="glitch", magnitude=1.0, importance="accent"),
+        Moment(frame=103, cls="ramp", magnitude=0.8, importance="accent"),
+    ]
+    plan = design(ms, CYBER_GLITCH, rate=FPS_24, duration_frames=160, sample_rate=SR)
+    late = _cue_at(plan, 103)
+    assert late is None or late.moment.importance == "detail"
+
+
+def test_a_whip_hands_its_weight_to_the_hit_it_lands_on() -> None:
+    ms = [
+        Moment(frame=100, cls="whip", magnitude=1.0, importance="structural"),
+        Moment(frame=103, cls="impact", magnitude=0.6, importance="accent"),
+    ]
+    plan = design(ms, CYBER_GLITCH, rate=FPS_24, duration_frames=160, sample_rate=SR)
+    hit = _cue_at(plan, 103)
+    assert hit.moment.importance == "structural" and hit.moment.magnitude == 1.0
+    whip = _cue_at(plan, 100)
+    assert whip is None or not any(pl.role == "sub" for pl in whip.layers)
+
+
+def test_an_end_card_title_is_the_logo_hit() -> None:
+    ev = {"frame": 60, "kind": "text_on", "id": "T_endcard_E1", "claims": True}
+    m = moments_from_edit_events({"fps": 24, "cuts": [{"frames": 96, "events": [ev]}]})[0][0]
+    assert m.cls == "logo" and m.importance == "structural"
+
+
+def test_the_last_structural_hit_is_the_peak() -> None:
+    ms = [
+        Moment(frame=48, cls="impact", magnitude=1.0, importance="structural"),
+        Moment(frame=120, cls="impact", magnitude=1.0, importance="structural"),
+    ]
+    plan = design(ms, CYBER_GLITCH, rate=FPS_24, duration_frames=200, sample_rate=SR)
+    first, last = plan.vacuums
+    assert (last.hit_frame - last.start_frame) > (first.hit_frame - first.start_frame)
+
+    def transient_gain(frame: int) -> float:
+        dc = _cue_at(plan, frame)
+        return next(
+            float(layer.gain_db)
+            for pl, layer in zip(dc.layers, dc.cue.layers, strict=True)
+            if pl.role == "transient"
+        )
+
+    from spectracut.audio.design import GAIN_ROTATION
+
+    rotation = GAIN_ROTATION[1] - GAIN_ROTATION[0]
+    assert transient_gain(120) - transient_gain(48) == pytest.approx(
+        CYBER_GLITCH.finale_boost_db + rotation, abs=1e-3
+    )
+
+
+def test_claim_titles_land_harder_than_plain_titles() -> None:
+    def doc(claims: bool) -> dict[str, Any]:
+        ev = {"frame": 30, "kind": "text_on", "text": "39 KB", "claims": claims}
+        return {"fps": 24, "cuts": [{"frames": 96, "events": [ev]}]}
+
+    plain = moments_from_edit_events(doc(False))[0][0]
+    claim = moments_from_edit_events(doc(True))[0][0]
+    assert claim.magnitude >= 0.9 > plain.magnitude

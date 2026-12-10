@@ -60,6 +60,15 @@ CLUSTER_FRAMES = 1
 ACCENT_SCALE = 0.6
 """Magnitude of the secondary accents of a cluster, relative to their event."""
 PITCH_ROTATION = (1.0, 0.93, 1.07, 0.96, 1.04, 0.9, 1.1)
+LENGTH_ROTATION = (1.0, 0.86, 1.12, 0.93, 1.06)
+GAIN_ROTATION = (0.0, -1.5, 0.8, -2.5, -0.6)
+"""Consecutive moments of a class rotate pitch, length and level, so runs never repeat."""
+INTRO_MAGNITUDE = 0.7
+CLAIM_MAGNITUDE = 0.9
+ANCHOR_EXTRA_FRAMES = 2
+FINALE_VACUUM_SCALE = 1.5
+ACCENT_VACUUM_CLASSES = frozenset({"impact", "text_on"})
+LANDING_CLASSES = frozenset({"impact", "logo", "cut", "text_on"})
 SECTION_GAIN_DB = {"intro": -4.0, "build": -2.0, "drop": 0.0, "breath": -4.0, "outro": -3.0}
 DUCK_SCALE = {"structural": 1.0, "accent": 0.6, "detail": 0.3}
 DUCKING_CLASSES = frozenset({"impact", "cut", "logo", "text_on", "ramp"})
@@ -118,6 +127,8 @@ def _cls_of(ev: Mapping[str, Any]) -> EventClass | None:
         if "logo" in blob or "end card" in blob or "outro" in blob:
             return "logo"
         return "cut"
+    if kind == "text_on" and any(w in blob for w in ("endcard", "end_card", "end card", "logo")):
+        return "logo"  # the end card / logo reveal is the ad's final hit
     table: dict[str, EventClass] = {
         "flash_impact": "impact",
         "impact": "impact",
@@ -189,6 +200,8 @@ def moments_from_edit_events(
         mag = max(mags or any_mag or [0.7])
         if lead in ("impact", "logo") and on_down:
             mag = min(1.0, mag + 0.2)
+        if lead == "text_on" and any(bool(e.get("claims")) for _, _, e in cl):
+            mag = max(mag, CLAIM_MAGNITUDE)  # a claim is the ad's payload: sell it
         lead_ev = next(e for _, c, e in cl if c == lead)
         texts = [str(e["text"]) for _, c, e in cl if c in ("text_on", "text_off") and e.get("text")]
         dur = max((float(e.get("dur_s", 0.0)) for _, c, e in cl if c == lead), default=0.0)
@@ -334,6 +347,95 @@ def thin(
     return sorted(kept, key=_order), sorted(dropped, key=_order)
 
 
+def _restrain_intro(moments: Sequence[Moment], first_drop: int | None) -> list[Moment]:
+    """Moments before the first structural hit become quieter details (the reference intro
+    has no hits, so the drop has something to contrast with)."""
+    if first_drop is None:
+        return list(moments)
+    return [
+        m.model_copy(
+            update={"importance": "detail", "magnitude": round(m.magnitude * INTRO_MAGNITUDE, 4)}
+        )
+        if m.frame < first_drop and m.importance != "structural"
+        else m
+        for m in moments
+    ]
+
+
+def _one_anchor(moments: Sequence[Moment], style: SoundStyle) -> list[Moment]:
+    """One picture beat gets one big sound, not two hits stuttering against each other.
+
+    Of two accent-or-stronger moments a few frames apart, the weaker becomes a detail,
+    except a whip followed by a hit: the hit is where the move lands, so it takes the
+    whip's importance and magnitude, and the whip drops to an accent (its whoosh stays
+    as the pre-swell, its sub goes).
+    """
+    out = sorted(moments, key=_order)
+    window = style.min_gap_frames + ANCHOR_EXTRA_FRAMES
+    big = [i for i, m in enumerate(out) if m.importance != "detail"]
+    for a, b in zip(big, big[1:], strict=False):
+        ma, mb = out[a], out[b]
+        if ma.frame == mb.frame or mb.frame - ma.frame > window:
+            continue
+        if ma.cls == "whip" and mb.cls in LANDING_CLASSES:
+            top = max(ma.importance, mb.importance, key=_rank)
+            out[b] = mb.model_copy(
+                update={"importance": top, "magnitude": max(ma.magnitude, mb.magnitude)}
+            )
+            out[a] = ma.model_copy(update={"importance": min(ma.importance, "accent", key=_rank)})
+            continue
+        weak = (
+            a if (_rank(ma.importance), ma.magnitude) < (_rank(mb.importance), mb.magnitude) else b
+        )
+        if out[weak].importance != "structural":
+            out[weak] = out[weak].model_copy(update={"importance": "detail"})
+    return out
+
+
+def _plan_vacuums(
+    moments: Sequence[Moment], style: SoundStyle, last_struct: int | None
+) -> list[Vacuum]:
+    """The style's vacuum before each structural hit, and before titles and impacts that are
+    accents; the last structural hit (the finale) gets a longer one."""
+    out: list[Vacuum] = []
+    prev = -(10**9)
+    for m in sorted(moments, key=_order):
+        wants = m.importance == "structural" or (
+            m.importance == "accent" and m.cls in ACCENT_VACUUM_CLASSES
+        )
+        if m.cls in VACUUM_CLASSES and m.importance in style.vacuum and wants:
+            rule = style.vacuum[m.importance]
+            frames = rule.frames
+            if m.frame == last_struct:
+                frames = math.ceil(frames * FINALE_VACUUM_SCALE)
+            start = max(0, m.frame - frames, prev + 2)
+            if start < m.frame and (not out or out[-1].hit_frame != m.frame):
+                out.append(
+                    Vacuum(
+                        hit_frame=m.frame,
+                        start_frame=start,
+                        kind=rule.kind,
+                        depth_db=rule.depth_db,
+                        release_frames=rule.release_frames,
+                    )
+                )
+        if m.cls in VACUUM_CLASSES and m.importance != "detail":
+            prev = m.frame
+    return out
+
+
+def _clear_vacuums(
+    moments: Sequence[Moment], vacuums: Sequence[Vacuum]
+) -> tuple[list[Moment], list[Moment]]:
+    """``(kept, dropped)``: nothing but a structural moment may sound inside a vacuum."""
+    kept: list[Moment] = []
+    dropped: list[Moment] = []
+    for m in moments:
+        inside = any(v.start_frame <= m.frame < v.hit_frame for v in vacuums)
+        (dropped if inside and m.importance != "structural" else kept).append(m)
+    return kept, dropped
+
+
 def _order(m: Moment) -> tuple[int, int, str]:
     return (m.frame, -_rank(m.importance), m.cls)
 
@@ -367,8 +469,16 @@ def design(
         raise ValueError("duration_frames must be positive")
     fps = float(rate)
     kept, dropped = thin(moments, style, fps)
-    total = round(rate.seconds(duration_frames) * sample_rate)
     first_drop = next((m.frame for m in kept if m.importance == "structural"), None)
+    if style.restrain_intro:
+        kept = _restrain_intro(kept, first_drop)
+    kept = _one_anchor(kept, style)
+    kept, more = thin(kept, style, fps)
+    last_struct = max((m.frame for m in kept if m.importance == "structural"), default=None)
+    vacuums = _plan_vacuums(kept, style, last_struct)
+    kept, cleared = _clear_vacuums(kept, vacuums)
+    dropped = sorted([*dropped, *more, *cleared], key=_order)
+    total = round(rate.seconds(duration_frames) * sample_rate)
     counters: dict[str, int] = {}
     motif_seed: dict[str, int] = {}
     used: dict[str, int] = {}
@@ -384,13 +494,13 @@ def design(
         counters[m.cls] = v + 1
         if m.motif:
             base = motif_seed.setdefault(m.motif, _seed(style.name, "motif", m.motif, salt))
-            variant, pitch = v % 2, PITCH_ROTATION[v % 2]
+            variant = v % 2
         else:
-            base, variant, pitch = (
-                _seed(style.name, m.cls, salt),
-                v,
-                PITCH_ROTATION[v % len(PITCH_ROTATION)],
-            )
+            base, variant = _seed(style.name, m.cls, salt), v
+        pitch = PITCH_ROTATION[variant % len(PITCH_ROTATION)]
+        length = LENGTH_ROTATION[variant % len(LENGTH_ROTATION)]
+        vary_db = GAIN_ROTATION[variant % len(GAIN_ROTATION)]
+        finale_db = style.finale_boost_db if m.frame == last_struct else 0.0
         section = music.section_at(m.frame / fps) if music else None
         role = section.role if section else "drop"
         sec_db = SECTION_GAIN_DB.get(role, 0.0)
@@ -399,7 +509,7 @@ def design(
         placed: list[tuple[LayerRule, SoundSpec, int, int, float]] = []
         for i, rule in enumerate(rules):
             k = (0.7 + 0.6 * m.magnitude) if rule.scale else 1.0
-            seconds = min(8.0, rule.seconds * k)
+            seconds = min(8.0, rule.seconds * k * length)
             spec = SoundSpec(
                 kind=rule.kind,
                 duration_seconds=round(seconds, 6),
@@ -418,7 +528,9 @@ def design(
                 continue
             if spec.samples(sample_rate) > avail:
                 spec = spec.model_copy(update={"duration_seconds": (avail - 0.25) / sample_rate})
-            gain = rule.gain_db + (mag_db if rule.scale else 0.0) + sec_db
+            gain = rule.gain_db + sec_db + vary_db
+            if rule.scale:
+                gain += mag_db + finale_db
             placed.append((rule, spec, start, anchor, max(-48.0, min(12.0, gain))))
         if not placed:
             continue
@@ -451,24 +563,6 @@ def design(
         cue = Cue(id=cue_id, bus="fx", frame=m.frame, offset_frames=frame0 - m.frame, layers=layers)
         cues.append(DesignedCue(moment=m, cue=cue, layers=tuple(meta)))
 
-    vacuums: list[Vacuum] = []
-    prev_frame = -(10**9)
-    for m in kept:
-        if m.cls in VACUUM_CLASSES and m.importance in style.vacuum:
-            vac = style.vacuum[m.importance]
-            start = max(0, m.frame - vac.frames, prev_frame + 2)
-            if start < m.frame and (not vacuums or vacuums[-1].hit_frame != m.frame):
-                vacuums.append(
-                    Vacuum(
-                        hit_frame=m.frame,
-                        start_frame=start,
-                        kind=vac.kind,
-                        depth_db=vac.depth_db,
-                        release_frames=vac.release_frames,
-                    )
-                )
-        if m.cls in VACUUM_CLASSES and m.importance != "detail":
-            prev_frame = m.frame
     ducks = [
         Duck(frame=m.frame, depth_db=round(style.duck_db * DUCK_SCALE[m.importance], 3))
         for m in kept

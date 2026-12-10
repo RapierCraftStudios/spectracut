@@ -52,6 +52,8 @@ READ_MIN_S = 1.0
 EQUAL_TOLERANCE = 1
 """Shot lengths within this many frames count as equal."""
 EQUAL_RUN = 3
+SLOW_FACTOR = 0.5
+"""A section is called slow only below half its planned cut rate (holds are often meant)."""
 """This many consecutive equal shot lengths is a run worth breaking."""
 
 
@@ -333,6 +335,12 @@ def reading_frames(text: str, fps: float) -> int:
     return math.ceil(max(READ_MIN_S, words / WORDS_PER_SECOND + READ_PAD_S) * fps)
 
 
+def _near(frame: int, grid: Sequence[int]) -> int:
+    """Distance in frames from ``frame`` to the nearest frame of ``grid`` (large if empty)."""
+    j = bisect.bisect_left(grid, frame)
+    return min((abs(grid[k] - frame) for k in (j - 1, j) if 0 <= k < len(grid)), default=10**6)
+
+
 def _text_spans(evs: Sequence[PictureEvent], fps: float) -> list[tuple[int, int]]:
     """Merged ``(start, end)`` frame spans where a title is on screen (or still being read)."""
     spans: list[tuple[int, int]] = []
@@ -406,9 +414,25 @@ def check_rhythm(
     cut_frames = sorted({e.frame for e in cut_like})
     for s in music.sections[1:]:
         sf = _frame(s.start_s, fps)
-        if sf >= duration_frames:
+        if sf >= duration_frames or s.role not in ("build", "drop"):
+            continue  # a breath or outro may hold on purpose
+        if any(abs(c - sf) <= 1 for c in cut_frames):
             continue
-        if not any(abs(c - sf) <= 2 for c in cut_frames):
+        near = min(cut_frames, key=lambda c: abs(c - sf), default=None)
+        if near is not None and abs(near - sf) <= half_beat:
+            out.append(
+                Suggestion(
+                    kind="add_hit",
+                    frame=near,
+                    to_frame=sf,
+                    severity="consider",
+                    message=(
+                        f"the {s.role} section starts at {s.start_s:.3f} s (f{sf}); the cut at "
+                        f"f{near} is {near - sf:+d} f off it. Move it to f{sf}."
+                    ),
+                )
+            )
+        else:
             out.append(
                 Suggestion(
                     kind="add_hit",
@@ -451,7 +475,8 @@ def check_rhythm(
         if run and abs(item[1] - run[0][1]) <= EQUAL_TOLERANCE:
             run.append(item)
             continue
-        if len(run) >= EQUAL_RUN:
+        on_grid = all(_near(x[0], beat_frames) <= 1 for x in run)
+        if len(run) >= EQUAL_RUN and not on_grid:
             lens = ", ".join(str(x[1]) for x in run)
             out.append(
                 Suggestion(
@@ -476,7 +501,7 @@ def check_rhythm(
         n = sum(1 for c in cut_frames if a < c < b and not any(x < c < y for x, y in holds))
         rate = n / (free / fps)
         lo, hi = sp.cuts_per_s
-        if rate > hi * 1.25 or rate < lo * 0.75:
+        if rate > hi * 1.25 or rate < lo * SLOW_FACTOR:
             word = "faster" if rate > hi else "slower"
             out.append(
                 Suggestion(

@@ -114,6 +114,10 @@ class SoundStyle(StrictModel):
     max_layers: int = Field(default=6, ge=1, le=12)
     withhold_sub_before_first_drop: bool = True
     """No sub layer before the first structural hit, so the first drop lands bigger."""
+    restrain_intro: bool = True
+    """Before the first structural hit every moment is a detail (ticks, not impacts)."""
+    finale_boost_db: float = Field(default=2.0, ge=0.0, le=6.0)
+    """Extra level on the last structural hit, so the ending is the peak."""
     width: float = Field(default=0.6, ge=0.0, le=1.0)
     loudness_lufs: float = Field(default=-14.0, ge=-40.0, le=-5.0)
     true_peak_db: float = Field(default=-1.0, ge=-12.0, le=0.0)
@@ -393,10 +397,10 @@ CYBER_GLITCH = SoundStyle(
             ),
         ),
         "text_on": (
-            _l("ui_tick", "ui_click", 0.04, -10.0, stem="ui", params={"freq": 2600.0}),
+            _l("ui_tick", "ui_click", 0.04, -5.0, stem="ui", params={"freq": 2600.0}),
             _l("spot", "glitch_crush", 0.05, -16.0, stem="glitch"),
         ),
-        "text_off": (_l("ui_tick", "ui_key", 0.03, -14.0, stem="ui"),),
+        "text_off": (_l("ui_tick", "ui_key", 0.03, -10.0, stem="ui"),),
         "ui": (_l("ui_tick", "ui_click", 0.05, -9.0, stem="ui"),),
         "ramp": (
             _l("body", "tape_stop", 0.5, -9.0, stem="glitch", params={"freq": 180.0}),
@@ -436,7 +440,7 @@ CYBER_GLITCH = SoundStyle(
         ),
     },
     vacuum={
-        "structural": VacuumRule(kind="gap", frames=2, depth_db=40.0),
+        "structural": VacuumRule(kind="gap", frames=4, depth_db=40.0),
         "accent": VacuumRule(kind="gap", frames=1, depth_db=18.0),
     },
     duck_db=2.5,

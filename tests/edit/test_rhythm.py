@@ -123,7 +123,23 @@ def test_section_start_without_a_cut_gets_an_add_hit() -> None:
         duration_frames=384,
     )
     adds = sorted(x.frame for x in s if x.kind == "add_hit")
-    assert 96 not in adds and 192 in adds and 288 in adds
+    assert adds == [288]  # the breath at f192 may hold on purpose
+
+
+def test_a_cut_just_off_a_section_start_is_moved_onto_it() -> None:
+    mm = _map([-20.0, -20.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    s = check_rhythm(
+        [PictureEvent(frame=100, kind="cut")], mm, plan_rhythm(mm, FPS), duration_frames=384
+    )
+    moves = [(x.frame, x.to_frame) for x in s if x.kind == "add_hit"]
+    assert moves == [(100, 96)]
+
+
+def test_equal_shots_locked_to_the_beat_are_not_flagged() -> None:
+    mm = _map()
+    evs = [PictureEvent(frame=f, kind="cut") for f in (96, 108, 120, 132, 150, 170)]
+    s = check_rhythm(evs, mm, plan_rhythm(mm, FPS), duration_frames=384)
+    assert not [x for x in s if x.kind == "vary_lengths"]
 
 
 def test_density_against_plan_and_vacuum_straddle() -> None:

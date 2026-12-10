@@ -127,7 +127,7 @@ def run_pass(
         report.update(sfx_only_lufs=round(result.lufs, 2))
     report["checks"] = [c.model_dump() for c in checks]
 
-    plan_r = plan_rhythm(mmap, float(fps), density=min(1.5, style.max_cues_per_s / 2.0))
+    plan_r = plan_rhythm(mmap, float(fps))
     pics = []
     for m in moments:
         kind = {
