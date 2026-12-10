@@ -1,0 +1,49 @@
+[
+ {
+  "id": "animatic",
+  "title": "ANIMATIC v0.4 \u00b7 9:16 \u00b7 Look B Prism (locked) \u00b7 window A, 30.1 s, corrected beat grid",
+  "shot": "whole ad (30.1 s)",
+  "tc": "0.00\u201330.1 s; drop 2.206, proof 6.385, tool 10.658/12.817, phone 16.951, payoff 19.76, end card 24.056",
+  "kind": "draft (animatic v0.4, placeholders marked)",
+  "machine": "Legion WSL (post.py, ffmpeg); frames stay on Legion",
+  "added": "2026-12-11 01:45",
+  "look": "Look B Prism (locked), pre-launch cut. v0.4: every cut and type-on re-snapped (to the frame) to the detected beats (corrected grid; off-beat montage cuts at 20.",
+  "files": [
+   "animatic/animatic_v0.4_9x16_prelaunch_B_prism.mp4",
+   "animatic/animatic_v0.4_9x16_prelaunch_B_prism_beatmap.mp4",
+   "music_ref/beatmap_A_opening.png"
+  ],
+  "layout": "three"
+ },
+ {
+  "id": "sf-pv1",
+  "title": "B beat style frame, preview v1",
+  "shot": "3 B beat (exploded layers)",
+  "tc": "6.0\u201310.0 s",
+  "kind": "preview (owner's favourite; the direction)",
+  "machine": "Legion, RTX 3070, Blender 4.5.15 Cycles, 64 samples",
+  "added": "2026-12-10 23:00",
+  "look": "First pass only. It fails: too close, reads as a flat wall of code, headline cut off, no visible depth or glass edges. A v2 with a wider three-quarter camera an",
+  "files": [
+   "styleframe_B_pv1.png"
+  ],
+  "layout": "one",
+  "section": "older",
+  "rank": 7
+ },
+ {
+  "id": "term",
+  "title": "Terminal take: shots 1 and 4 (the measurement)",
+  "shot": "1 Hook (terminal half), 4 Measurement",
+  "tc": "1.0\u20132.0 s and 10.0\u201313.0 s",
+  "kind": "source (real take)",
+  "machine": "Legion, forge-runner WSL, tmux",
+  "added": "2026-12-10 22:59",
+  "look": "Real output, no YAML printed. The heading line and the two byte counts (752125, 39436) are what the supers will quote. It gets typeset in JetBrains Mono on the ",
+  "files": [
+   "term_s1.txt",
+   "term_s4.txt",
+   "term_when.txt"
+  ]
+ }
+]
