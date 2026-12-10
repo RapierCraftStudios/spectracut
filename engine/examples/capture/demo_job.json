@@ -1,0 +1,90 @@
+{
+  "name": "larkspur-demo",
+  "base_url": "http://127.0.0.1:8731/",
+  "allow_hosts": [
+    "127.0.0.1:8731"
+  ],
+  "devices": [
+    "laptop",
+    "phone"
+  ],
+  "themes": [
+    {
+      "name": "dark",
+      "mechanism": "color_scheme",
+      "value": "dark"
+    },
+    {
+      "name": "light",
+      "mechanism": "color_scheme",
+      "value": "light"
+    },
+    {
+      "name": "midnight",
+      "mechanism": "storage",
+      "key": "larkspur.theme",
+      "value": "midnight",
+      "color_scheme": "dark"
+    }
+  ],
+  "screens": [
+    {
+      "name": "dashboard",
+      "route": "index.html",
+      "states": [
+        {
+          "name": "populated",
+          "wait_for": {
+            "selector": "svg.chart .ln"
+          }
+        },
+        {
+          "name": "comfortable",
+          "steps": [
+            {
+              "op": "eval",
+              "script": "document.body.classList.add('comfy')"
+            }
+          ],
+          "wait_for": {
+            "selector": "svg.chart .ln"
+          }
+        },
+        {
+          "name": "loading",
+          "steps": [
+            {
+              "op": "goto",
+              "url": "index.html?loading=1"
+            }
+          ],
+          "wait_for": {
+            "selector": ".skeleton"
+          }
+        }
+      ]
+    },
+    {
+      "name": "detail",
+      "route": "detail.html",
+      "wait_for": {
+        "selector": "svg.chart .ln"
+      }
+    },
+    {
+      "name": "settings",
+      "route": "settings.html",
+      "wait_for": {
+        "selector": "#th"
+      },
+      "redact": [
+        "input[aria-label='Workspace name']"
+      ]
+    }
+  ],
+  "browser": {
+    "executable_path": "/home/dev/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell",
+    "playwright_module": "/home/dev/shots-tool/node_modules/playwright",
+    "settle_busy_ms": 2500
+  }
+}
