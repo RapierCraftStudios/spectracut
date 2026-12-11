@@ -50,7 +50,8 @@ def _verify(a) -> int:
 def _stem(a) -> int:
     from .pipeline import StemSpec, gates, run
     spec = StemSpec(events=a.events, cut_index=a.cut, library=a.library, out=a.out, name=a.name, picture=a.picture,
-                    old_picture=a.old_picture, music=a.music, frames=a.frames, allow_cc_by=a.allow_cc_by)
+                    old_picture=a.old_picture, music=a.music, frames=a.frames, allow_cc_by=a.allow_cc_by,
+                    grammar=a.grammar)
     from .stem import aac_true_peak
     rep = run(spec, encoded_peak=None if a.no_encode_check else aac_true_peak)
     errs = gates(rep)
@@ -83,6 +84,8 @@ def register(sub) -> None:
     st.add_argument("--cut", type=int, default=0); st.add_argument("--name", default="sfx")
     st.add_argument("--picture"); st.add_argument("--old-picture"); st.add_argument("--music")
     st.add_argument("--frames", type=int); st.add_argument("--allow-cc-by", action="store_true")
-    st.add_argument("--no-encode-check", action="store_true"); st.set_defaults(func=_stem)
+    st.add_argument("--no-encode-check", action="store_true")
+    st.add_argument("--grammar", action="store_true", help="sound grammar: whip runs, ordered silences, hit hierarchy")
+    st.set_defaults(func=_stem)
     c = s.add_parser("compare", help="did any edit point move? (new render vs the cue sheet a stem was built on)")
     c.add_argument("new"); c.add_argument("cues"); c.add_argument("--old"); c.set_defaults(func=_compare)

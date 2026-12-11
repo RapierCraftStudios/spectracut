@@ -10,6 +10,7 @@ from __future__ import annotations
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 
@@ -178,12 +179,15 @@ class Score:
 
 
 def score(moments: list[Moment], fps: float, chooser: Chooser, cache: SampleCache, duration_s: float,
-          duck_cap_db: float = 3.0) -> Score:
+          duck_cap_db: float = 3.0, post_plan: Callable[[list[Request]], list[Request]] | None = None) -> Score:
     n = int(round(duration_s * A.SR))
     stems = {g: np.zeros((2, n + 8 * A.SR)) for g in STEMS}
     sync_bus = np.zeros((2, n + 8 * A.SR))
     cues: list[dict] = []
-    for i, r in enumerate(plan(moments, fps)):
+    reqs = plan(moments, fps)
+    if post_plan is not None:  # e.g. grammar.enforce_hierarchy
+        reqs = post_plan(reqs)
+    for i, r in enumerate(reqs):
         s = chooser.get(r.family, r.t, i)
         if s is None:
             cues.append(dict(t=round(r.t, 4), frame=r.frame, event=r.event, family=r.family, file=None,

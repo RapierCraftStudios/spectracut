@@ -14,6 +14,7 @@ import numpy as np
 from pydantic import BaseModel
 
 from . import audio as A
+from . import grammar as G
 from . import qa
 from .events import load_edit_events, snap_to_picture
 from .features import Features, describe
@@ -70,6 +71,7 @@ class StemSpec(BaseModel):
     target_tp: float = -1.0
     duck_cap_db: float = 3.0
     allow_cc_by: bool = False
+    grammar: bool = False              # sound grammar (grammar.py): whip runs, ordered silences, hit hierarchy
 
 
 def run(spec: StemSpec, encoded_peak: Callable[[np.ndarray], float] | None = aac_true_peak) -> dict:
@@ -85,7 +87,14 @@ def run(spec: StemSpec, encoded_peak: Callable[[np.ndarray], float] | None = aac
     diff = qa.frame_diffs(spec.picture) if spec.picture else None
     snaps = snap_to_picture(moments, diff, fps) if diff is not None else []
     cache = SampleCache(lib)
-    sc = score(moments, fps, Chooser(palette), cache, frames / fps, spec.duck_cap_db)
+    post_plan, grammar_rep = None, None
+    if spec.grammar:
+        moments, grammar_rep = G.shape_moments(moments, fps)
+
+        def post_plan(reqs):
+            reqs, grammar_rep.boosts_db = G.enforce_hierarchy(reqs)
+            return reqs
+    sc = score(moments, fps, Chooser(palette), cache, frames / fps, spec.duck_cap_db, post_plan=post_plan)
     sfx = sc.sfx
     n = sfx.shape[1]
 
@@ -106,6 +115,9 @@ def run(spec: StemSpec, encoded_peak: Callable[[np.ndarray], float] | None = aac
     report["stem"] = stem.model_dump()
 
     report["rules"] = qa.rules(sc.cues)
+    report["hierarchy"] = G.hierarchy(sc.cues)
+    if grammar_rep is not None:
+        report["grammar"] = grammar_rep.model_dump()
     report["own_onsets"] = qa.own_onsets(sc.cues)
     thr = qa.calibrate_threshold(palette, cache.get)
     report["variety"] = qa.variety(sfx * gain, sc.cues, thr)
@@ -141,6 +153,8 @@ def gates(report: dict, sync_tol_ms: float = 3.0) -> list[str]:
     if rm and (abs(rm["lufs"] - report["spec"]["target_lufs"]) > 0.5 or
                max(rm["true_peak_db"], rm["encoded_true_peak_db"] or -99) > report["spec"]["target_tp"] + 1e-6):
         errs.append(f"loudness: {rm}")
+    if report["spec"].get("grammar") and not report.get("hierarchy", {"ok": True})["ok"]:
+        errs.append(f"hit hierarchy: {report['hierarchy']['problems']}")
     if report["stem"]["true_peak_db"] > report["spec"]["target_tp"]:
         errs.append(f"stem true peak {report['stem']['true_peak_db']} dBTP")
     return errs
