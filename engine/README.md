@@ -7,8 +7,12 @@ pipeline) into typed, tested modules. Plan: `docs/engineering/engine-harvest.md`
 |---|---|---|
 | `farm` | Turns a job route into the command that runs it (Main PC GPU / Legion nice 19, one job at a time) | — |
 | `device` | Photoreal de-branded device kit (laptop14, phone61, tablet11, monitor27): recipes → Blender stills/macros/loops on the Main PC, PIXGRID, restrained mask-aware post, trade-dress gate | gpu-heavy |
+| `layerflight` | Camera flight through exploded page layers: layer stack with corridor pattern, beat-locked camera keys with cuts, DOF pulls, haze/particle gates, per-glyph type in its own pass (CA-free), Blender 4.5 Cycles scene (`blender/scene.py`) | gpu-heavy |
 | `capture` | Hero-state screen curation: screen recipes × devices × themes → captures, legibility gate, contact sheet | browser |
 | `review` | Review-page builder: items, versions, reference pane, web media → static page | local / cpu-idle |
+| `camera` | Blender camera-rig recipes: push-in, dolly, orbit, crane, parallax, rack focus, handheld, whip/match-cut helpers; beat-locked 24 fps keys with easing presets; real DOF and shutter | gpu-heavy (render) / pure solver |
+| `type3d` | 3D supers in the scene: Instrument Serif / Inter / JetBrains Mono, tracking -1..-2%, per-glyph track-in (claims type), light sweep and fade (headlines), gradient accent word, screen-px legibility gate | gpu-heavy |
+| `fx` | Volume-box scatter and spot-cone god rays, data streams between two anchors, glow / CA / leak compositor with type isolated from CA, grain at encode, 2.5D stock planes | gpu-heavy |
 
 Tests: `uv run --extra dev pytest` (on Legion: `legion-run "cd engine && uv run --extra dev pytest -q"`).
 
