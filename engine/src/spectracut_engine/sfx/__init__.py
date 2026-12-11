@@ -4,7 +4,7 @@ Harvested from the agent-ready launch ad's final stem (productions/agent-ready-a
 
 - ``library``: harvest Mixkit (free SFX licence) and Freesound (CC0 only, re-checked per page); licence policy,
   audio validation, sha256, manifest.
-- ``tactile``: generated trackpad/key/switch/tap/card/latch sounds with deterministic variants.
+- ``tactile``: generated trackpad/key/switch/tap/card/latch sounds plus the PR #494 foley kinds (glass tap, mech/laptop key, button, paper, cloth, set-down, confirm chirp) with deterministic variants.
 - ``features`` / ``palette``: measured descriptors; per-event-type families; the no-repeat, farthest-timbre chooser.
 - ``events``: spectracut.edit-events/1 -> one sound moment per picture frame; picture-truth snapping.
 - ``place``: layer plans per moment, anchored rendering, SFX stems, the music bus (vacuums, ducking).
