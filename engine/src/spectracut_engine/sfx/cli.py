@@ -1,0 +1,88 @@
+"""``spectracut-engine sfx harvest|generate|verify|stem|compare``.
+
+Heavy subcommands (stem, compare, harvest) belong on the ``cpu-idle`` route: run them through
+``farm.command_for(Route.CPU_IDLE, cfg, cmd="spectracut-engine sfx stem ...")`` or directly on Legion at nice 19.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+
+def _lib_index(lib: Path):
+    from .library import load_entries
+    p = lib / "library.json"
+    return load_entries(p) if p.exists() else []
+
+
+def _harvest(a) -> int:
+    from .library import harvest_freesound, harvest_mixkit, save_entries
+    lib = Path(a.library)
+    known = _lib_index(lib)
+    new = []
+    if "mixkit" in a.sources:
+        new += harvest_mixkit(lib, per_category=a.per_query, known=known)
+    if "freesound" in a.sources:
+        new += harvest_freesound(lib, per_query=a.per_query, known=known + new)
+    save_entries(lib / "library.json", known + new)
+    print(f"harvested {len(new)} (library: {len(known) + len(new)})")
+    return 0
+
+
+def _generate(a) -> int:
+    from .library import save_entries
+    from .tactile import generate
+    lib = Path(a.library)
+    known = [e for e in _lib_index(lib) if e.source != "generated"]
+    gen = generate(lib)
+    save_entries(lib / "library.json", known + gen)
+    print(f"generated {len(gen)} tactile sounds")
+    return 0
+
+
+def _verify(a) -> int:
+    from .library import verify_library
+    errs = verify_library(a.library, _lib_index(Path(a.library)), a.allow_cc_by)
+    print("\n".join(errs) if errs else "library ok")
+    return 1 if errs else 0
+
+
+def _stem(a) -> int:
+    from .pipeline import StemSpec, gates, run
+    spec = StemSpec(events=a.events, cut_index=a.cut, library=a.library, out=a.out, name=a.name, picture=a.picture,
+                    old_picture=a.old_picture, music=a.music, frames=a.frames, allow_cc_by=a.allow_cc_by)
+    from .stem import aac_true_peak
+    rep = run(spec, encoded_peak=None if a.no_encode_check else aac_true_peak)
+    errs = gates(rep)
+    print(json.dumps(dict(stem=rep["stem"], reference_mix=rep.get("reference_mix"), rules=rep["rules"],
+                          picture_snaps=rep["picture_snaps"], gate_errors=errs), indent=1))
+    return 1 if errs else 0
+
+
+def _compare(a) -> int:
+    from . import qa
+    cues = json.loads(Path(a.cues).read_text())
+    res = qa.compare_cuts(qa.frame_diffs(a.new), qa.hit_frames(cues), qa.frame_diffs(a.old) if a.old else None)
+    print(res.model_dump_json(indent=1))
+    print("NOTHING MOVED" if res.ok else "EDIT POINTS CHANGED: rebuild the stem")
+    return 0 if res.ok else 2
+
+
+def register(sub) -> None:
+    p = sub.add_parser("sfx", help="licence-clean SFX: library, tactile synthesis, placement on cuts, final stem")
+    s = p.add_subparsers(dest="cmd", required=True)
+    h = s.add_parser("harvest", help="harvest Mixkit + Freesound CC0 into a library folder")
+    h.add_argument("library"); h.add_argument("--sources", nargs="+", default=["mixkit", "freesound"])
+    h.add_argument("--per-query", type=int, default=10); h.set_defaults(func=_harvest)
+    g = s.add_parser("generate", help="write the generated tactile sounds into the library")
+    g.add_argument("library"); g.set_defaults(func=_generate)
+    v = s.add_parser("verify", help="check files, checksums and licences")
+    v.add_argument("library"); v.add_argument("--allow-cc-by", action="store_true"); v.set_defaults(func=_verify)
+    st = s.add_parser("stem", help="build the SFX/M&E stem for one cut of an edit-events file")
+    st.add_argument("events"); st.add_argument("library"); st.add_argument("out")
+    st.add_argument("--cut", type=int, default=0); st.add_argument("--name", default="sfx")
+    st.add_argument("--picture"); st.add_argument("--old-picture"); st.add_argument("--music")
+    st.add_argument("--frames", type=int); st.add_argument("--allow-cc-by", action="store_true")
+    st.add_argument("--no-encode-check", action="store_true"); st.set_defaults(func=_stem)
+    c = s.add_parser("compare", help="did any edit point move? (new render vs the cue sheet a stem was built on)")
+    c.add_argument("new"); c.add_argument("cues"); c.add_argument("--old"); c.set_defaults(func=_compare)
