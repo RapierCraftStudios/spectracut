@@ -190,3 +190,14 @@ def test_offbeat_whip_runs_become_rhythm_suggestions():
     ms = [Moment(type="whip", frame=f, t=f / 24) for f in (491, 516, 542, 568)]
     (s,) = offbeat_suggestions(ms, doc, 24.0)
     assert s.kind == "offbeat_run" and s.frame == 491 and "late" in s.message
+
+
+def test_id_only_overlays_are_not_titles_but_id_only_text_off_closes_its_title():
+    from spectracut_engine.sfx.rhythm import picture_events
+    doc = {"fps": 24, "cuts": [{"frames": 200, "dur_s": 200 / 24, "events": [
+        {"t": 1.0, "frame": 24, "kind": "text_on", "id": "X_mixkit-1965", "detail": "stock cutaway"},
+        {"t": 1.2, "frame": 28, "kind": "text_off", "id": "X_mixkit-1965"},
+        {"t": 2.0, "frame": 48, "kind": "text_on", "id": "T1", "text": "Free. No signup."},
+        {"t": 4.0, "frame": 96, "kind": "text_off", "id": "T1"}]}]}
+    titles = [(e.frame, e.kind, e.text) for e in picture_events(doc) if e.kind in ("text_on", "text_off")]
+    assert titles == [(48, "text_on", "Free. No signup."), (96, "text_off", "Free. No signup.")]

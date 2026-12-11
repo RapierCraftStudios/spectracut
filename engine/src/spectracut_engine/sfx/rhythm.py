@@ -443,7 +443,7 @@ _HIT_KIND = {"cut": "cut", "explode": "hit", "lift": "hit", "logo": "hit", "whip
 
 def picture_events(doc: Mapping[str, Any], cut_index: int = 0) -> list[PictureEvent]:
     """Picture events of one cut: cuts, hits and whips from the sound moments (frame = ceil t*fps), titles straight
-    from the doc's text_on/text_off (keyed by text, else id). Structural = explode/lift/logo, or a cut on a downbeat.
+    from the doc's text_on/text_off that carry words (a text_off may name its title by id). Structural = explode/lift/logo, or a cut on a downbeat.
     Several cuts/whips on one frame count once."""
     d = dict(doc)
     moments, fps, _ = from_edit_events(d, cut_index)
@@ -457,11 +457,18 @@ def picture_events(doc: Mapping[str, Any], cut_index: int = 0) -> list[PictureEv
         out.append(PictureEvent(frame=m.frame, kind=kind,  # type: ignore[arg-type]
                                 structural=m.type in ("explode", "lift", "logo") or (m.type == "cut" and m.on_downbeat),
                                 label=f"{m.type} {m.detail or m.shot}".strip()))
+    # titles are text_on events with words; an id-only text_on (a stock cutaway, an overlay) has nothing to read.
+    # A text_off may carry only the id of the title it closes.
+    by_id: dict[str, str] = {}
     for e in d["cuts"][cut_index]["events"]:
-        if e["kind"] in ("text_on", "text_off"):
-            key = e.get("text") or e.get("id")
-            if key:
-                out.append(PictureEvent(frame=picture_frame(e["t"], fps), kind=e["kind"], text=" ".join(key.split())))
+        if e["kind"] not in ("text_on", "text_off"):
+            continue
+        text = e.get("text") or (by_id.get(e["id"]) if e["kind"] == "text_off" and e.get("id") else None)
+        if not text:
+            continue
+        if e["kind"] == "text_on" and e.get("id"):
+            by_id[e["id"]] = text
+        out.append(PictureEvent(frame=picture_frame(e["t"], fps), kind=e["kind"], text=" ".join(text.split())))
     return out
 
 
