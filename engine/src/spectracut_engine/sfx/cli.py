@@ -68,6 +68,18 @@ def _compare(a) -> int:
     return 0 if res.ok else 2
 
 
+def _recut(a) -> int:
+    from .audio import read_audio, write_wav
+    from .recut import analyze, plan_recut, recut_report, render_recut
+    anchors = [(float(t), r) for t, r in (x.split(":", 1) for x in a.anchors.split(","))]
+    y = read_audio(a.music)
+    an = analyze(y, bpm=a.bpm)
+    plan = plan_recut(an.bars, anchors, a.duration, drop_bar=a.drop_bar, max_stretch=a.max_stretch)
+    write_wav(a.out, render_recut(y, 48000, plan, stretch=a.stretch))
+    print(json.dumps(recut_report(plan, a.fps) | dict(source_bpm=round(an.bpm, 2), drop_bar=an.drop_bar), indent=1))
+    return 0
+
+
 def register(sub) -> None:
     p = sub.add_parser("sfx", help="licence-clean SFX: library, tactile synthesis, placement on cuts, final stem")
     s = p.add_subparsers(dest="cmd", required=True)
@@ -86,3 +98,9 @@ def register(sub) -> None:
     st.add_argument("--no-encode-check", action="store_true"); st.set_defaults(func=_stem)
     c = s.add_parser("compare", help="did any edit point move? (new render vs the cue sheet a stem was built on)")
     c.add_argument("new"); c.add_argument("cues"); c.add_argument("--old"); c.set_defaults(func=_compare)
+    r = s.add_parser("recut", help="re-cut a score in whole bars so its drop/sections land on picture anchors")
+    r.add_argument("--music", required=True); r.add_argument("--anchors", required=True, help="time:role,... e.g. 2.21:drop,19.76:lift")
+    r.add_argument("--duration", type=float, required=True); r.add_argument("--out", required=True)
+    r.add_argument("--bpm", type=float); r.add_argument("--drop-bar", type=int); r.add_argument("--max-stretch", type=float, default=0.05)
+    r.add_argument("--stretch", default="auto", choices=["auto", "rubberband", "resample"]); r.add_argument("--fps", type=float, default=24.0)
+    r.set_defaults(func=_recut)
