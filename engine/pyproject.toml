@@ -7,9 +7,10 @@ license = "AGPL-3.0-or-later"
 dependencies = ["pydantic>=2.7", "pillow>=10.0", "numpy>=1.26"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "uharfbuzz>=0.40"]
+dev = ["pytest>=8", "uharfbuzz>=0.40", "scipy>=1.11"]
 kinetic = ["uharfbuzz>=0.40", "skia-python>=124", "opencv-python-headless>=4.8"]
 plate = ["opencv-python-headless>=4.8"]
+sfx = ["scipy>=1.11"]
 
 [project.scripts]
 spectracut-engine = "spectracut_engine.cli:main"
