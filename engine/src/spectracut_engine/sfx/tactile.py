@@ -1,8 +1,12 @@
 """Generated tactile sounds for where sourcing falls short: trackpad, key, switch tick, soft UI tap, card/paper flip and
-a metal latch. Each is a sharp noise transient layered over a short resonant body (a few exponentially damped modes);
+a metal latch, plus the foley kinds: glass_tap (phone screen), key_mech (down + bottom-out + release), key_laptop
+(soft scissor), button_press (with release), paper_flick, cloth_swish, device_set_down (thud + rattle) and ui_confirm
+(two-note chirp). Each is a sharp noise transient layered over a short resonant body (a few exponentially damped modes);
 variants differ in mode pitch, spread, damping and micro-timing, deterministically per (kind, index).
 
-Harvested from productions/agent-ready-ad/sound/gen_tactile.py.
+Harvested from productions/agent-ready-ad/sound/gen_tactile.py, and PR #494 foley kinds (re-implemented in numpy).
+#494 kinds that duplicate a kind here are not repeated: trackpad_click = trackpad, switch_toggle = switch,
+latch_metal = latch, card_flip = card.
 """
 from __future__ import annotations
 
@@ -15,8 +19,12 @@ from scipy import signal
 from .audio import SR, write_wav
 from .library import LibraryEntry, sha256_file
 
-FAMILY = {"trackpad": "ui", "key": "ui", "switch": "ui", "tap": "ui", "card": "card", "latch": "latch"}
-DEFAULT_VARIANTS = {"trackpad": 6, "key": 8, "switch": 6, "tap": 6, "card": 5, "latch": 4}
+FAMILY = {"trackpad": "ui", "key": "ui", "switch": "ui", "tap": "ui", "card": "card", "latch": "latch",
+          "glass_tap": "ui", "key_mech": "ui", "key_laptop": "ui", "button_press": "ui", "paper_flick": "card",
+          "cloth_swish": "foley", "device_set_down": "foley", "ui_confirm": "ui"}
+DEFAULT_VARIANTS = {"trackpad": 6, "key": 8, "switch": 6, "tap": 6, "card": 5, "latch": 4,
+                    "glass_tap": 5, "key_mech": 6, "key_laptop": 6, "button_press": 5, "paper_flick": 4,
+                    "cloth_swish": 4, "device_set_down": 4, "ui_confirm": 4}
 
 
 def _modes(n, freqs, decays, amps, rng, jitter=0.03):
@@ -91,7 +99,92 @@ def latch(rng):
     return y
 
 
-KINDS = {"trackpad": trackpad, "key": key, "switch": switch, "tap": tap, "card": card, "latch": latch}
+def glass_tap(rng):
+    """A fingertip on a phone screen: a tiny bright tick over a short glassy ring."""
+    n = int(0.09 * SR)
+    f = rng.uniform(2300, 3400)
+    return (_burst(n, 2500, 9000, 0.0004, rng) * 0.8
+            + _modes(n, [f, f * 1.9, f * 3.1], [0.006, 0.003, 0.0015], [0.7, 0.35, 0.15], rng)
+            + _modes(n, [rng.uniform(380, 520)], [0.008], [0.25], rng))
+
+
+def key_mech(rng):
+    """A mechanical key: contact, bottom-out knock, then the release click."""
+    n = int(0.16 * SR)
+    y = np.zeros(n)
+    _put(y, _burst(n, 2500, 12000, 0.0006, rng) * 0.6, 0)  # actuation click
+    knock = _burst(n, 500, 4500, 0.0022, rng) * 0.8 + _modes(
+        n, [rng.uniform(320, 460), rng.uniform(1000, 1400), rng.uniform(2600, 3400)], [0.014, 0.006, 0.002], [1.0, 0.5, 0.2], rng)
+    _put(y, knock, int(rng.uniform(0.006, 0.011) * SR))  # bottom-out
+    rel = _burst(n, 2000, 10000, 0.0007, rng) * 0.4 + _modes(n, [rng.uniform(1900, 2700)], [0.004], [0.3], rng)
+    _put(y, rel, int(rng.uniform(0.075, 0.105) * SR))  # release
+    return y
+
+
+def key_laptop(rng):
+    """A soft scissor-switch laptop key: low, short, rounded; barely any release."""
+    n = int(0.1 * SR)
+    y = np.zeros(n)
+    _put(y, _burst(n, 300, 2500, 0.002, rng) * 0.6 + _modes(
+        n, [rng.uniform(170, 260), rng.uniform(600, 900)], [0.012, 0.006], [1.0, 0.4], rng), 0)
+    _put(y, _burst(n, 500, 3000, 0.0012, rng) * 0.12, int(rng.uniform(0.05, 0.07) * SR))  # soft release
+    return y
+
+
+def button_press(rng):
+    """A button: a firm press, then a lighter, higher release."""
+    n = int(0.18 * SR)
+    y = np.zeros(n)
+    f = rng.uniform(600, 900)
+    _put(y, _burst(n, 800, 5500, 0.0012, rng) * 0.8 + _modes(n, [f, f * 2.4], [0.012, 0.005], [1.0, 0.4], rng), 0)
+    rel = _burst(n, 2000, 8000, 0.0008, rng) * 0.5 + _modes(n, [f * 2.2, f * 4.1], [0.004, 0.002], [0.4, 0.2], rng)
+    _put(y, rel, int(rng.uniform(0.085, 0.115) * SR))
+    return y
+
+
+def paper_flick(rng):
+    """A fingernail flick on a sheet: a crisp edge decaying into a papery rustle."""
+    n = int(0.22 * SR)
+    t = np.arange(n) / SR
+    rustle = _burst(n, 1500, 9000, rng.uniform(0.03, 0.05), rng) * (0.6 + 0.4 * np.sin(2 * np.pi * rng.uniform(30, 55) * t))
+    return _burst(n, 2500, 11000, 0.0012, rng) + rustle * 0.35
+
+
+def cloth_swish(rng):
+    """Fabric dragged through the air: a soft band-limited whisper that falls away, darker than paper."""
+    n = int(0.35 * SR)
+    return _burst(n, 250, 2800, rng.uniform(0.07, 0.1), rng) + _burst(n, 120, 900, rng.uniform(0.1, 0.14), rng) * 0.6
+
+
+def device_set_down(rng):
+    """A device put on a table: a dull thud, then the rattle of it settling."""
+    n = int(0.4 * SR)
+    y = np.zeros(n)
+    _put(y, _burst(n, 90, 1800, 0.004, rng) + _modes(
+        n, [rng.uniform(70, 110), rng.uniform(170, 250)], [0.06, 0.03], [1.0, 0.5], rng), 0)
+    for at in sorted(rng.uniform(0.09, 0.17, 2)):
+        _put(y, _burst(n, 1400, 6500, 0.003, rng) * 0.25 + _modes(n, [rng.uniform(900, 1500)], [0.01], [0.15], rng), int(at * SR))
+    return y
+
+
+def ui_confirm(rng):
+    """A two-note rising chirp (a fifth apart)."""
+    n = int(0.3 * SR)
+    t = np.arange(n) / SR
+    y = np.zeros(n)
+    f = rng.uniform(780, 1000)
+    for k, (fk, tau, a) in enumerate([(f, 0.03, 0.7), (f * 1.5, 0.06, 1.0)]):
+        ph = rng.uniform(-0.3, 0.3)
+        tk = t[: n - int(0.07 * SR) * k]
+        note = (np.cos(2 * np.pi * fk * tk + ph) + 0.2 * np.cos(4 * np.pi * fk * tk + ph)) * np.exp(-tk / tau) * a
+        note *= np.minimum(1.0, tk / 0.0003)  # a 0.3 ms attack ramp
+        _put(y, note, int(rng.uniform(0.066, 0.078) * SR) if k else 0)
+    return y
+
+
+KINDS = {"trackpad": trackpad, "key": key, "switch": switch, "tap": tap, "card": card, "latch": latch,
+         "glass_tap": glass_tap, "key_mech": key_mech, "key_laptop": key_laptop, "button_press": button_press,
+         "paper_flick": paper_flick, "cloth_swish": cloth_swish, "device_set_down": device_set_down, "ui_confirm": ui_confirm}
 
 
 def synth(kind: str, index: int) -> np.ndarray:
