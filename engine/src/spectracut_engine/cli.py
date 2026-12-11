@@ -5,7 +5,7 @@ import argparse
 import importlib
 import sys
 
-MODULES = ["device", "capture", "review"]
+MODULES = ["device", "capture", "review", "rhythm"]
 
 
 def main(argv: list[str] | None = None) -> int:

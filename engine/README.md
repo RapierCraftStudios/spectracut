@@ -13,6 +13,7 @@ pipeline) into typed, tested modules. Plan: `docs/engineering/engine-harvest.md`
 | `camera` | Blender camera-rig recipes: push-in, dolly, orbit, crane, parallax, rack focus, handheld, whip/match-cut helpers; beat-locked 24 fps keys with easing presets; real DOF and shutter | gpu-heavy (render) / pure solver |
 | `type3d` | 3D supers in the scene: Instrument Serif / Inter / JetBrains Mono, tracking -1..-2%, per-glyph track-in (claims type), light sweep and fade (headlines), gradient accent word, screen-px legibility gate | gpu-heavy |
 | `fx` | Volume-box scatter and spot-cone god rays, data streams between two anchors, glow / CA / leak compositor with type isolated from CA, grain at encode, 2.5D stock planes | gpu-heavy |
+| `rhythm` | Edit-rhythm planner: beat grid + story sections + locked super windows + shot-type pools -> a 24 fps cut plan snapped to beats/accents (duration ranges, no cut in a claim's first 6 frames, no repeated type, wide/macro alternation), validators, EDIT-EVENTS export | — (pure Python, Arch-safe) |
 
 Tests: `uv run --extra dev pytest` (on Legion: `legion-run "cd engine && uv run --extra dev pytest -q"`).
 
