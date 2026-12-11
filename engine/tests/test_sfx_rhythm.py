@@ -180,3 +180,13 @@ def test_cli_writes_notes(tmp_path):
                       "--out", str(tmp_path / "n.md")])
     assert a.func(a) == 0
     assert (tmp_path / "n.md").read_text().startswith("# Edit rhythm suggestions")
+
+
+def test_offbeat_whip_runs_become_rhythm_suggestions():
+    from spectracut_engine.sfx.events import Moment
+    from spectracut_engine.sfx.rhythm import offbeat_suggestions
+    doc = {"fps": 24, "music": {"bpm": 112.3, "bar_s": 2.137}, "beat_grid": {"beats_s": [2.206, 2.740], "downbeats_s": [2.206]},
+           "cuts": [{"frames": 722, "dur_s": 30.1, "events": []}]}
+    ms = [Moment(type="whip", frame=f, t=f / 24) for f in (491, 516, 542, 568)]
+    (s,) = offbeat_suggestions(ms, doc, 24.0)
+    assert s.kind == "offbeat_run" and s.frame == 491 and "late" in s.message

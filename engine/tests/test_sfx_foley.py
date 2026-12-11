@@ -75,3 +75,22 @@ def test_generate_writes_new_kinds_with_valid_manifest_entries(tmp_path):
 
 def LibraryEntry_ok(e):
     return L.LibraryEntry.model_validate(json.loads(e.model_dump_json())) == e
+
+
+def test_new_foley_kinds_stay_out_of_existing_palette_families():
+    """Generated sounds join a palette family by their exact kind: key_mech_0 is not a "key"."""
+    from spectracut_engine.sfx import palette as P
+    from spectracut_engine.sfx.features import Features
+    from spectracut_engine.sfx.library import LibraryEntry
+
+    feat = Features(dur=0.1, lead_trim_s=0.0, peak_t=0.001, attack_ms=1.0, centroid=3000.0, sub=0.0, hi=0.2,
+                    crest=8.0, rms_peak_t=0.002, mfcc=[0.0] * 20)
+
+    def snd(i):
+        e = LibraryEntry(source="generated", id=i, file=f"{i}.wav", title=f"generated {i}", url="x", page="x",
+                         licence="owned", family_hint="ui")
+        return P.Sound(e, feat)
+
+    pal = P.build_palette([snd("key_0"), snd("key_mech_0"), snd("key_laptop_1"), snd("trackpad_2")])
+    assert [s.entry.id for s in pal["key"]] == ["key_0"]
+    assert [s.entry.id for s in pal["click"]] == ["trackpad_2"]

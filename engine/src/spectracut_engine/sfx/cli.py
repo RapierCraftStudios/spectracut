@@ -74,10 +74,11 @@ def _rhythm(a) -> int:
 
     from .audio import read_audio
     from .events import from_edit_events
-    from .rhythm import rhythm_notes, vacuums_from_moments
+    from .rhythm import offbeat_suggestions, rhythm_notes, vacuums_from_moments
     doc = _json.loads(Path(a.events).read_text())
-    moments, _, _ = from_edit_events(doc, a.cut_index)
-    sugg, md = rhythm_notes(doc, read_audio(a.music), 48000, a.cut_index, vacuums=vacuums_from_moments(moments))
+    moments, fps, _ = from_edit_events(doc, a.cut_index)
+    sugg, md = rhythm_notes(doc, read_audio(a.music), 48000, a.cut_index, vacuums=vacuums_from_moments(moments),
+                            extra=offbeat_suggestions(moments, doc, fps))
     Path(a.out).write_text(md)
     print(f"{len(sugg)} suggestions ({sum(s.severity == 'fix' for s in sugg)} fix) -> {a.out}")
     return 0

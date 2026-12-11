@@ -65,7 +65,8 @@ def pick_diverse(cands: list[Sound], n: int, seed_key=lambda s: 0.0) -> list[Sou
 
 def build_palette(sounds: list[Sound]) -> dict[str, list[Sound]]:
     ok = [s for s in sounds if not BAD_TITLE.search(s.title)]
-    gen = lambda k: [s for s in ok if s.entry.source == "generated" and s.entry.id.startswith(k)]  # noqa: E731
+    # exact kind (ids are "<kind>_<index>"): a prefix would pull key_mech_* into "key"
+    gen = lambda k: [s for s in ok if s.entry.source == "generated" and s.entry.id.rsplit("_", 1)[0] == k]  # noqa: E731
     lib = lambda fam: [s for s in ok if s.entry.source != "generated" and s.entry.family_hint == fam]  # noqa: E731
 
     def one_shot(s: Sound, dmax=0.6, amax=15) -> bool:

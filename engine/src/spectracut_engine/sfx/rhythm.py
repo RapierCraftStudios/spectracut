@@ -416,8 +416,27 @@ def render_notes(title: str, suggestions: Sequence[Suggestion], music: MusicMap,
 
 # --------------------------------------------------------------------------- from an EDIT-EVENTS doc
 
-# SEAM (beatlock): ``sfx/beatlock.py`` owns ``offbeat_runs``. Its caller builds ``Suggestion(kind="offbeat_run", ...)``
-# items and passes them as ``extra=`` to :func:`rhythm_notes`; this module does not detect off-beat runs itself.
+# beatlock owns the detection (``offbeat_runs``); this turns its runs into suggestions for ``extra=``.
+
+
+def offbeat_suggestions(moments: Sequence[Any], doc: Mapping[str, Any], fps: float,
+                        kinds: Sequence[str] = ("whip", "cut")) -> list[Suggestion]:
+    """Runs of whips or cuts that sit consistently off the director's beat grid, as ``offbeat_run`` suggestions."""
+    from .beatlock import Grid, offbeat_runs
+    cut = doc["cuts"][0] if doc.get("cuts") else {}
+    dur = float(cut.get("dur_s") or (float(cut.get("frames", 0)) / fps) or 60.0)
+    mm = music_map_from_edit_events(doc, dur)  # the director's grid, extended over the cut
+    grid = Grid(beats=list(mm.beats), downbeats=list(mm.downbeats))
+    out: list[Suggestion] = []
+    for kind in kinds:
+        for run in offbeat_runs([m.frame for m in moments if m.type == kind], grid, fps):
+            side = "late" if run.mean_offset_frames > 0 else "early"
+            out.append(Suggestion(
+                kind="offbeat_run", frame=run.frames[0], to_frame=run.suggested_frames[0], severity="consider",
+                message=(f"{len(run.frames)} {kind}s every {run.interval_frames:.1f} f (f{', f'.join(map(str, run.frames))}) "
+                         f"sit {abs(run.mean_offset_frames):.1f} f {side} of the beat; lock them to "
+                         f"f{', f'.join(map(str, run.suggested_frames))}, or break the run.")))
+    return out
 
 _HIT_KIND = {"cut": "cut", "explode": "hit", "lift": "hit", "logo": "hit", "whip": "whip"}
 
