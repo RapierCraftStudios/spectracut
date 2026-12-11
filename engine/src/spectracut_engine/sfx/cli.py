@@ -68,6 +68,20 @@ def _compare(a) -> int:
     return 0 if res.ok else 2
 
 
+def _rhythm(a) -> int:
+    import json as _json
+
+    from .audio import read_audio
+    from .events import from_edit_events
+    from .rhythm import rhythm_notes, vacuums_from_moments
+    doc = _json.loads(Path(a.events).read_text())
+    moments, _, _ = from_edit_events(doc, a.cut_index)
+    sugg, md = rhythm_notes(doc, read_audio(a.music), 48000, a.cut_index, vacuums=vacuums_from_moments(moments))
+    Path(a.out).write_text(md)
+    print(f"{len(sugg)} suggestions ({sum(s.severity == 'fix' for s in sugg)} fix) -> {a.out}")
+    return 0
+
+
 def register(sub) -> None:
     p = sub.add_parser("sfx", help="licence-clean SFX: library, tactile synthesis, placement on cuts, final stem")
     s = p.add_subparsers(dest="cmd", required=True)
@@ -86,3 +100,9 @@ def register(sub) -> None:
     st.add_argument("--no-encode-check", action="store_true"); st.set_defaults(func=_stem)
     c = s.add_parser("compare", help="did any edit point move? (new render vs the cue sheet a stem was built on)")
     c.add_argument("new"); c.add_argument("cues"); c.add_argument("--old"); c.set_defaults(func=_compare)
+    r = s.add_parser("rhythm", help="edit-rhythm notes: music map, pacing plan, cut/title/vacuum suggestions")
+    r.add_argument("--events", required=True)
+    r.add_argument("--music", required=True)
+    r.add_argument("--cut-index", type=int, default=0)
+    r.add_argument("--out", required=True)
+    r.set_defaults(func=_rhythm)
